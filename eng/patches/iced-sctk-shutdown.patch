@@ -1,0 +1,157 @@
+diff --git a/winit/src/platform_specific/wayland/event_loop/mod.rs b/winit/src/platform_specific/wayland/event_loop/mod.rs
+index 834c23be..0a2e9100 100644
+--- a/winit/src/platform_specific/wayland/event_loop/mod.rs
++++ b/winit/src/platform_specific/wayland/event_loop/mod.rs
+@@ -95,15 +95,37 @@ impl Drop for ExitNotifier {
+     }
+ }
+ 
++#[derive(Debug)]
++pub(crate) struct SctkThread {
++    sender: Option<calloop::channel::Sender<super::Action>>,
++    worker: Option<std::thread::JoinHandle<Result<(), Error>>>,
++    // The worker drops its foreign Wayland proxies before this owner drops.
++    _display: OwnedDisplayHandle,
++}
++
++impl SctkThread {
++    pub(crate) fn sender(&self) -> &calloop::channel::Sender<super::Action> {
++        self.sender.as_ref().expect("SCTK sender is present before Drop")
++    }
++}
++
++impl Drop for SctkThread {
++    fn drop(&mut self) {
++        if let Some(sender) = self.sender.take() {
++            let _ = sender.send(super::Action::Shutdown);
++        }
++        if let Some(worker) = self.worker.take() {
++            let _ = worker.join();
++        }
++    }
++}
++
+ impl SctkEventLoop {
+     pub(crate) fn new(
+         winit_event_sender: mpsc::UnboundedSender<Control>,
+         proxy: winit::event_loop::EventLoopProxy,
+         display: OwnedDisplayHandle,
+-    ) -> Result<
+-        calloop::channel::Sender<super::Action>,
+-        Box<dyn std::any::Any + std::marker::Send>,
+-    > {
++    ) -> Result<SctkThread, Box<dyn std::any::Any + std::marker::Send>> {
+         let Ok(dh) = display.display_handle() else {
+             log::error!("Failed to get display handle");
+             return Err(Box::new(Error::NoDisplayHandle));
+@@ -139,6 +161,7 @@ impl SctkEventLoop {
+                     state.about_to_wait_needed = true;
+                     match event {
+                         calloop::channel::Event::Msg(e) => match e {
++                            super::Action::Shutdown => state.shutdown = true,
+                             crate::platform_specific::Action::Action(a) => {
+                                 if let Err(err) = state.handle_action(a) {
+                                     log::warn!("{err:?}");
+@@ -326,7 +349,7 @@ impl SctkEventLoop {
+                                 send_event(&state.events_sender, &state.proxy, SctkEvent::SubsurfaceEvent(crate::sctk_event::SubsurfaceEventVariant::Resized(id, size)))},
+                         },
+                         calloop::channel::Event::Closed => {
+-                            log::info!("Calloop channel closed.");
++                            state.shutdown = true;
+                         }
+                     }
+                 })
+@@ -437,6 +460,7 @@ impl SctkEventLoop {
+                         touch_points: HashMap::new(),
+                         kbd_leave_to_own_popup: HashSet::new(),
+                         sctk_events: Vec::new(),
++                        shutdown: false,
+                         about_to_wait_needed: true,
+                         frame_status: HashMap::new(),
+                         cursor_requests: HashMap::new(),
+@@ -553,6 +577,9 @@ impl SctkEventLoop {
+                         });
+                         return Err(Error::Calloop(err));
+                     }
++                    if state.state.shutdown {
++                        return Ok(());
++                    }
+                     let had_events = !state.state.sctk_events.is_empty();
+                     let mut wake_up = had_events;
+ 
+@@ -626,14 +653,14 @@ impl SctkEventLoop {
+         if res.is_finished() {
+             log::warn!("SCTK thread finished.");
+             match res.join() {
+-                Ok(_) => Ok(action_tx),
++                Ok(_) => Ok(SctkThread { sender: Some(action_tx), worker: None, _display: display }),
+                 Err(e) => {
+                     log::error!("SCTK thread exited with error: {e:?}");
+                     return Err(e);
+                 }
+             }
+         } else {
+-            Ok(action_tx)
++            Ok(SctkThread { sender: Some(action_tx), worker: Some(res), _display: display })
+         }
+     }
+ }
+diff --git a/winit/src/platform_specific/wayland/event_loop/state.rs b/winit/src/platform_specific/wayland/event_loop/state.rs
+index 6b0839f3..7944a63a 100644
+--- a/winit/src/platform_specific/wayland/event_loop/state.rs
++++ b/winit/src/platform_specific/wayland/event_loop/state.rs
+@@ -451,6 +451,7 @@ pub struct SctkState {
+     /// Set when an event loop pass did work (Wayland events or actions); gates
+     /// `Control::AboutToWait` so idle wakeups don't grow the unbounded channel.
+     pub(crate) about_to_wait_needed: bool,
++    pub(crate) shutdown: bool,
+     pub(crate) frame_status: HashMap<ObjectId, FrameStatus>,
+ 
+     /// Send events to winit
+diff --git a/winit/src/platform_specific/wayland/mod.rs b/winit/src/platform_specific/wayland/mod.rs
+index 5b41e1c5..c36b3388 100644
+--- a/winit/src/platform_specific/wayland/mod.rs
++++ b/winit/src/platform_specific/wayland/mod.rs
+@@ -31,6 +31,7 @@ use winit::event_loop::OwnedDisplayHandle;
+ use winit::window::ImePurpose;
+ 
+ pub(crate) enum Action {
++    Shutdown,
+     Action(iced_runtime::platform_specific::wayland::Action),
+     SetCursor(ObjectId, CursorIcon),
+     SetCursorVisible(ObjectId, bool),
+@@ -48,6 +49,7 @@ pub(crate) enum Action {
+ impl std::fmt::Debug for Action {
+     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+         match self {
++            Self::Shutdown => f.write_str("Shutdown"),
+             Self::Action(arg0) => f.debug_tuple("Action").field(arg0).finish(),
+             Self::SetCursor(arg0, arg1) => {
+                 f.debug_tuple("SetCursor").field(arg0).field(arg1).finish()
+@@ -96,7 +98,7 @@ impl std::fmt::Debug for Action {
+ pub(crate) struct WaylandSpecific {
+     winit_event_sender: Option<mpsc::UnboundedSender<Control>>,
+     proxy: Option<winit::event_loop::EventLoopProxy>,
+-    sender: Option<calloop::channel::Sender<Action>>,
++    sender: Option<event_loop::SctkThread>,
+     display_handle: Option<OwnedDisplayHandle>,
+     conn: Option<Connection>,
+     modifiers: Modifiers,
+@@ -162,7 +164,7 @@ impl PlatformSpecific {
+         }
+ 
+         if let Some(tx) = self.wayland.sender.as_ref() {
+-            _ = tx.send(action);
++            _ = tx.sender().send(action);
+         } else {
+             log::info!("Did not process wayland Action.");
+         }
+@@ -256,7 +258,7 @@ impl WaylandSpecific {
+                         compositor,
+                         window_manager,
+                         surface_ids,
+-                        sender,
++                        sender.sender(),
+                         event_sender,
+                         proxy,
+                         user_interfaces,

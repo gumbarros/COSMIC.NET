@@ -1,0 +1,25 @@
+<Project>
+  <PropertyGroup>
+    <NativeBridgeDirectory>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../native/cosmic-dotnet-native'))</NativeBridgeDirectory>
+    <NativeTargetDirectory Condition="'$(CARGO_TARGET_DIR)' == ''">$(NativeBridgeDirectory)/target</NativeTargetDirectory>
+    <NativeTargetDirectory Condition="'$(CARGO_TARGET_DIR)' != ''">$(CARGO_TARGET_DIR)</NativeTargetDirectory>
+    <NativeCargoProfile>dev</NativeCargoProfile>
+    <NativeOutputProfile>debug</NativeOutputProfile>
+    <NativeCargoProfile Condition="'$(Configuration)' == 'Release'">release</NativeCargoProfile>
+    <NativeOutputProfile Condition="'$(Configuration)' == 'Release'">release</NativeOutputProfile>
+  </PropertyGroup>
+
+  <ItemGroup Condition="$([MSBuild]::IsOSPlatform('Linux'))">
+    <None Include="$(NativeTargetDirectory)/$(NativeOutputProfile)/libcosmic_dotnet_native.so"
+          Link="libcosmic_dotnet_native.so"
+          CopyToOutputDirectory="PreserveNewest"
+          CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <Target Name="BuildNativeBridge" BeforeTargets="PrepareForBuild"
+          Condition="$([MSBuild]::IsOSPlatform('Linux')) And '$(DesignTimeBuild)' != 'true'">
+    <Exec Command="bash &quot;$(MSBuildThisFileDirectory)prepare-libcosmic.sh&quot;" />
+    <Exec WorkingDirectory="$(MSBuildProjectDirectory)"
+          Command="cargo build --manifest-path &quot;$(NativeBridgeDirectory)/Cargo.toml&quot; --target-dir &quot;$(NativeTargetDirectory)&quot; --profile $(NativeCargoProfile) --locked --lib" />
+  </Target>
+</Project>

@@ -1,0 +1,17 @@
+{
+  "libcosmic_revision": "a5384bcb2d12bd392304f62f4f6c71934451aec8",
+  "widgets": {
+    "Window": 1, "StackPanel": 2, "TextBlock": 3, "Button": 4, "TextBox": 5,
+    "CheckBox": 6, "Toggler": 7, "ScrollView": 8
+  },
+  "properties": {
+    "Title": 1, "Width": 2, "Height": 3, "Text": 4, "IsEnabled": 5, "Spacing": 6,
+    "Padding": 7, "Orientation": 8, "FontSize": 9, "InitialText": 10, "Placeholder": 11,
+    "IsChecked": 12
+  },
+  "pilot": [
+    {"name": "CheckBox", "upstream": "cosmic::widget::checkbox", "shape": "toggle"},
+    {"name": "Toggler", "upstream": "cosmic::widget::toggler", "shape": "toggle"},
+    {"name": "ScrollView", "upstream": "cosmic::widget::scrollable", "shape": "vertical_scroll"}
+  ]
+}
