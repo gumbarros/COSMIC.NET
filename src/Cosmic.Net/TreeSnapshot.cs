@@ -29,11 +29,9 @@ internal sealed class TreeSnapshot
 
     internal Control? Find(ulong id) => nodes.TryGetValue(id, out var node) ? node.Control : null;
 
-    internal void AcceptCheckedChange(ulong id, bool value, TreeSnapshot? pending)
+    internal void AcceptValueChange(ulong id, PropertyId property, ProtocolValue confirmed, TreeSnapshot? pending)
     {
-        const PropertyId property = PropertyId.IsChecked;
         var current = nodes[id].Properties;
-        var confirmed = new BoolValue(value);
 
         // A queued Set will overwrite this native change at its ACK.
         // Carry the input into the pending snapshot only if that batch left the value alone.

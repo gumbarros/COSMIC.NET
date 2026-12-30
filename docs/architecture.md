@@ -36,7 +36,7 @@ Dependencies flow downward; events travel upward through the contract. The Rust 
 
 Each control receives a nonzero monotonic `u64` per session and IDs are never reused after detach/delete. Properties change locally before attach; attach allocates nodes and sends a batch. Nodes have one parent and cycles are forbidden. The managed model is authoritative for declarative properties. Rust owns focus, scroll, hover, text composition, and transient visual state.
 
-Window is the only root. StackPanel is an ordered container, and a vertical ScrollView accepts up to one content control. TextBlock, Button, TextBox, CheckBox and Toggler are leaves. After TextBox creation, Rust controls editing and C# receives the last confirmed value. Public structure must reflect runtime constraints rather than silently accepting unmappable properties.
+Window is the only root. StackPanel is an ordered container, and a vertical ScrollView accepts up to one content control. TextBlock, Button, TextBox, CheckBox, Toggler, ProgressBar, Icon, Image and Slider are leaves. After TextBox creation, Rust controls editing and C# receives the last confirmed value. Public structure must reflect runtime constraints rather than silently accepting unmappable properties.
 
 ## Flow
 

@@ -13,6 +13,7 @@ app="$root/samples/HelloWorld/bin/Debug/net10.0/HelloWorld.dll"
 case "${1:---headless}" in
     --headless)
         python3 tools/generate_controls.py --check
+        PYTHONDONTWRITEBYTECODE=1 python3 tools/test_control_inventory.py
         python3 tools/protocol_vectors.py --check
         bash eng/prepare-libcosmic.sh
         cargo build --manifest-path "$manifest" --locked --example native_window

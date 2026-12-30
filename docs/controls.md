@@ -16,7 +16,7 @@ See the [inventory and batch migration workflow](control-generation.md) for extr
 | Evidence | property/reconciliation tests, sample, and Wayland smoke |
 | Limits | observed layout, theme, accessibility, or input gaps |
 
-The [v0.3 protocol](../contracts/protocol.md) covers the M1 controls, TextBox and the M2 pilot. Before adding an opcode or changing a field, update the contract, relevant ADR, fixtures, and both codecs. Rust adapters remain responsible for the real libcosmic API and ephemeral widget state.
+The [v0.4 protocol](../contracts/protocol.md) covers the M1 controls, TextBox, the M2 pilot, display controls and Slider. Before adding an opcode or changing a field, update the contract, relevant ADR, fixtures, and both codecs. Rust adapters remain responsible for the real libcosmic API and ephemeral widget state.
 
 ## Active control work
 
@@ -87,3 +87,27 @@ On 30/12/2026 the sandbox used Pop!_OS 26.04 LTS x86-64, .NET SDK 10.0.404, Rust
 | `env -u LD_LIBRARY_PATH -u WAYLAND_SOCKET WAYLAND_DISPLAY=/tmp/cosmic-pilot-absent/wayland dotnet samples/HelloWorld/bin/Debug/net10.0/HelloWorld.dll --check-init-failure` | Passed the expected initialization failure checks. |
 | `CARGO_NET_OFFLINE=true bash eng/m1-smoke.sh --headless` | The native stages passed. The script stopped at the parallel .NET build, which reported failure with zero errors. The serial build and remaining checks passed using the commands above. |
 | `WAYLAND_DEBUG=client timeout 15s dotnet run --no-build --project samples/ControlPilot` | Blocked by `NoCompositor`. A direct connection attempt to the session's Wayland socket returned `EPERM`. Interactive validation remains pending. |
+
+## Display controls and Slider
+
+ProgressBar displays a determinate fraction. Icon resolves a name from the active XDG theme. Image renders a local raster path and preserves the native content-fit behavior. Empty names and paths display blank content. The renderer owns resource loading and caching. Assign a different path to change the image.
+
+Slider updates its managed Value before calling OnValueChanged. Drag state survives a move among siblings. Assigning Value from C# is silent. The pinned widget handles the arrow keys when the pointer is over it. Tab focus and accessibility input are outside this batch.
+
+### Validation
+
+Run the sample with any readable local PNG to exercise the three display controls and Slider together.
+
+```sh
+dotnet run --project samples/ControlPilot -- /path/to/image.png
+```
+
+On 30/12/2026 the validation ran on Pop!_OS 26.04 LTS x86-64 with .NET SDK 10.0.404, Rust 1.100.1, Python 3.14.4 and the active COSMIC Wayland session.
+
+| Command | Observed result |
+| --- | --- |
+| `CARGO_NET_OFFLINE=true bash eng/m1-smoke.sh --headless` | Passed inventory regression, generated source, 50 fixtures, 11 bridge tests, solution build, ABI and initialization checks, both codecs, and managed tree and dispatcher checks. The build reported existing upstream Rust warnings. The missing-compositor error in the deliberate initialization-failure case was expected. |
+| `cargo fmt --manifest-path native/cosmic-protocol/Cargo.toml --check` and `cargo fmt --manifest-path native/cosmic-dotnet-native/Cargo.toml --check` | Both passed. |
+| `WAYLAND_DEBUG=client timeout 20s strace -f -e trace=openat -o /tmp/cosmic-expanded-gui.files dotnet run --no-build --project samples/ControlPilot -- --smoke /usr/share/icons/hicolor/128x128/apps/fcitx.png` | Passed. The compositor received the patched window title and frame buffers. The native process opened the supplied PNG and both themed SVGs. The smoke confirmed that the managed Slider assignment remained silent. |
+
+The headless renderer test verifies native Slider input and continued drag after a sibling move. The managed test verifies snapshot reconciliation across pending writes. The Wayland smoke covers resource loading, update and shutdown. Interactive keyboard behavior, accessibility, theme changes and visual comparison remain open.

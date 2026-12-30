@@ -96,16 +96,16 @@ var pendingPilot = TreeSnapshot.Capture(window);
 Check(pendingPilot.Diff(pilotInitial, window.NodeId).Single() is SetRecord
     { Property: PropertyId.IsChecked, Value: BoolValue { Value: true } } write
     && write.Id == toggler.NodeId, "programmatic toggle generates one update");
-pilotInitial.AcceptCheckedChange(checkBox.NodeId, true, pendingPilot);
+pilotInitial.AcceptValueChange(checkBox.NodeId, PropertyId.IsChecked, new BoolValue(true), pendingPilot);
 ((ICheckable)checkBox).ApplyCheckedChange(true);
 Check(checkedChanges == 1 && TreeSnapshot.Capture(window).Diff(pendingPilot, window.NodeId).Count == 0,
     "native input is reflected in an unrelated pending snapshot without an echo");
 
 checkBox.IsChecked = false;
 var pendingWrite = TreeSnapshot.Capture(window);
-pendingPilot.AcceptCheckedChange(checkBox.NodeId, false, null);
+pendingPilot.AcceptValueChange(checkBox.NodeId, PropertyId.IsChecked, new BoolValue(false), null);
 ((ICheckable)checkBox).ApplyCheckedChange(false);
-pendingPilot.AcceptCheckedChange(checkBox.NodeId, true, null);
+pendingPilot.AcceptValueChange(checkBox.NodeId, PropertyId.IsChecked, new BoolValue(true), null);
 ((ICheckable)checkBox).ApplyCheckedChange(true);
 Check(TreeSnapshot.Capture(window).Diff(pendingWrite, window.NodeId).Single() is SetRecord
     { Property: PropertyId.IsChecked, Value: BoolValue { Value: true } },
@@ -113,6 +113,48 @@ Check(TreeSnapshot.Capture(window).Diff(pendingWrite, window.NodeId).Single() is
 scroll.Content = null;
 Check(!values.IsAttached && TreeSnapshot.Capture(window).Diff(pendingWrite, window.NodeId).Single()
     is DeleteSubtreeRecord, "clearing scroll content detaches its subtree");
+window.Detach();
+
+var progress = new ProgressBar { Width = 200, Height = 6 };
+var icon = new Icon { Name = "folder-symbolic", Width = 24 };
+var image = new Image { Source = "Café.png", Height = 48 };
+var slider = new Slider();
+Check(progress.Value == 0 && slider.Value == 0 && new Icon().Name == "" && new Image().Source == "",
+    "display and slider properties default to zero or empty");
+Throws<ArgumentOutOfRangeException>(() => progress.Value = 1.5f, "progress is a fraction");
+Throws<ArgumentOutOfRangeException>(() => slider.Value = float.NaN, "slider value is finite");
+Throws<ArgumentException>(() => image.Source = "image\0.png", "image source is a protocol string");
+window.Content = new StackPanel { Children = { progress, icon, image, slider } };
+window.Attach(new Session(window));
+var displayInitial = TreeSnapshot.Capture(window);
+var displayRecords = displayInitial.Diff(null, window.NodeId);
+Check(displayRecords.OfType<CreateRecord>().Select(record => record.WidgetKind).SequenceEqual(
+    [WidgetKind.Window, WidgetKind.StackPanel, WidgetKind.ProgressBar, WidgetKind.Icon, WidgetKind.Image, WidgetKind.Slider]),
+    "display and slider kinds reach the wire");
+Check(displayRecords.OfType<SetRecord>().Any(record => record.Id == image.NodeId
+    && record.Property == PropertyId.ImageSource && record.Value == new StringValue("Café.png")),
+    "image path reaches the wire");
+int sliderChanges = 0;
+slider.OnValueChanged = value =>
+{
+    Check(slider.Value == value, "slider callback sees the new value");
+    sliderChanges++;
+};
+slider.Value = 0.25f;
+var sliderWrite = TreeSnapshot.Capture(window);
+Check(sliderChanges == 0, "programmatic slider assignments are silent");
+displayInitial.AcceptValueChange(slider.NodeId, PropertyId.SliderValue, new Float32Value(0.75f), null);
+slider.ApplyValueChange(0.75f);
+Check(TreeSnapshot.Capture(window).Diff(sliderWrite, window.NodeId).Single()
+    is SetRecord { Property: PropertyId.SliderValue, Value: Float32Value { Value: 0.75f } },
+    "native slider input wins after ACK of an older explicit write");
+var latest = TreeSnapshot.Capture(window);
+progress.Value = 0.5f;
+var displayWrite = TreeSnapshot.Capture(window);
+latest.AcceptValueChange(slider.NodeId, PropertyId.SliderValue, new Float32Value(1), displayWrite);
+slider.ApplyValueChange(1);
+Check(sliderChanges == 2 && TreeSnapshot.Capture(window).Diff(displayWrite, window.NodeId).Count == 0,
+    "a native slider edit is carried into a pending batch for an unrelated property");
 window.Detach();
 
 int signals = 0;

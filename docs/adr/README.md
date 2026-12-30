@@ -10,5 +10,6 @@ These are project decision records. Each status reflects the current implementat
 | [004](004-api-platform.md) | Object-oriented API, Linux first | Accepted |
 | [005](005-textbox-editing.md) | First-version TextBox ownership | Implemented; Wayland smoke remains |
 | [006](006-control-pilot.md) | Value controls and vertical scrolling | Implemented; Wayland smoke remains |
+| [007](007-display-and-slider.md) | Static display and scalar input | Implemented |
 
 When changing a decision, record context, alternatives, choice, consequences, evidence, and date. Do not overwrite accepted decision history; create a successor ADR.

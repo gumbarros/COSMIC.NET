@@ -12,6 +12,10 @@ public enum WidgetKind : ushort
     CheckBox = 6,
     Toggler = 7,
     ScrollView = 8,
+    ProgressBar = 9,
+    Icon = 10,
+    Image = 11,
+    Slider = 12,
 }
 
 public enum PropertyId : ushort
@@ -28,13 +32,17 @@ public enum PropertyId : ushort
     InitialText = 10,
     Placeholder = 11,
     IsChecked = 12,
+    Progress = 13,
+    IconName = 14,
+    ImageSource = 15,
+    SliderValue = 16,
 }
 
 internal static class ControlIds
 {
     internal static bool IsKnown(WidgetKind value) =>
-        value is WidgetKind.Window or WidgetKind.StackPanel or WidgetKind.TextBlock or WidgetKind.Button or WidgetKind.TextBox or WidgetKind.CheckBox or WidgetKind.Toggler or WidgetKind.ScrollView;
+        value is WidgetKind.Window or WidgetKind.StackPanel or WidgetKind.TextBlock or WidgetKind.Button or WidgetKind.TextBox or WidgetKind.CheckBox or WidgetKind.Toggler or WidgetKind.ScrollView or WidgetKind.ProgressBar or WidgetKind.Icon or WidgetKind.Image or WidgetKind.Slider;
 
     internal static bool IsKnown(PropertyId value) =>
-        value is PropertyId.Title or PropertyId.Width or PropertyId.Height or PropertyId.Text or PropertyId.IsEnabled or PropertyId.Spacing or PropertyId.Padding or PropertyId.Orientation or PropertyId.FontSize or PropertyId.InitialText or PropertyId.Placeholder or PropertyId.IsChecked;
+        value is PropertyId.Title or PropertyId.Width or PropertyId.Height or PropertyId.Text or PropertyId.IsEnabled or PropertyId.Spacing or PropertyId.Padding or PropertyId.Orientation or PropertyId.FontSize or PropertyId.InitialText or PropertyId.Placeholder or PropertyId.IsChecked or PropertyId.Progress or PropertyId.IconName or PropertyId.ImageSource or PropertyId.SliderValue;
 }

@@ -48,5 +48,5 @@ fn shared_fixtures_match_contract_and_encode_canonically() {
         }
         count += 1;
     }
-    assert_eq!(count, 41);
+    assert_eq!(count, 50);
 }

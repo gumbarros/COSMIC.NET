@@ -62,6 +62,10 @@ impl Node {
             WidgetKind::TextBox => matches!(property, InitialText | Placeholder),
             WidgetKind::CheckBox | WidgetKind::Toggler => matches!(property, Text | IsChecked),
             WidgetKind::ScrollView => property == Height,
+            WidgetKind::ProgressBar => matches!(property, Progress | Width | Height),
+            WidgetKind::Icon => matches!(property, IconName | Width | Height),
+            WidgetKind::Slider => matches!(property, SliderValue | Width),
+            WidgetKind::Image => matches!(property, ImageSource | Width | Height),
         };
         if !supported {
             return Err("Property does not apply to widget");
@@ -128,6 +132,18 @@ impl Tree {
         matches!(node.kind, WidgetKind::CheckBox | WidgetKind::Toggler)
             && node.checked() != value
             && node.set(Property::IsChecked, Value::Bool(value)).is_ok()
+    }
+
+    pub fn edit_slider(&mut self, id: u64, value: f32) -> bool {
+        let Some(node) = self.nodes.get_mut(&id) else {
+            return false;
+        };
+        node.kind == WidgetKind::Slider
+            && cosmic_protocol::valid_fraction(value)
+            && node.number(Property::SliderValue).unwrap_or_default() != value
+            && node
+                .set(Property::SliderValue, Value::Float32(value))
+                .is_ok()
     }
 
     fn node_mut(&mut self, id: u64) -> Result<&mut Node, &'static str> {

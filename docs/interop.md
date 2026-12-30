@@ -6,7 +6,7 @@ The current ABI is documented in [cosmic_bridge.h](../contracts/cosmic_bridge.h)
 
 ABI v0.1 is `0x00000001` (major 0, minor 1). ABI, wire-protocol, and package versions are independent. The managed runtime requires an exact ABI match before creating a session. The `cosmic_m0_*` symbols remain available for historical HelloWorld compatibility.
 
-The control bridge uses wire v0.3 with ABI v0.1 signatures. The host and native library must use the same wire version; submit rejects a mismatched header before queueing.
+The control bridge uses wire v0.4 with ABI v0.1 signatures. The host and native library must use the same wire version; submit rejects a mismatched header before queueing.
 
 ## Lifecycle
 

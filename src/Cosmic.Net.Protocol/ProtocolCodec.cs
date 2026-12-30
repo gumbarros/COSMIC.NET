@@ -45,12 +45,13 @@ public sealed record WakeRecord() : EventRecord(0x104);
 public sealed record CloseRequestedRecord() : EventRecord(0x105);
 public sealed record ClosedRecord() : EventRecord(0x106);
 public sealed record TextChangedRecord(ulong WidgetId, string Text) : EventRecord(0x108);
+public sealed record SliderChangedRecord(ulong WidgetId, float Value) : EventRecord(0x10A);
 public sealed record CheckedChangedRecord(ulong WidgetId, bool IsChecked) : EventRecord(0x109);
 public sealed record FatalRecord(int Status, string Message) : EventRecord(0x107);
 
 public sealed record ProtocolFrame(FrameKind Kind, ulong Sequence, ulong Revision, IReadOnlyList<ProtocolRecord> Records);
 
-/// <summary>Strict, allocation-bounded codec for the Cosmic wire protocol v0.3.</summary>
+/// <summary>Strict, allocation-bounded codec for the Cosmic wire protocol v0.4.</summary>
 public static class ProtocolCodec
 {
     public const int HeaderSize = 32;
@@ -58,7 +59,7 @@ public static class ProtocolCodec
     public const int MaxRecordsPerBatch = 4096;
     public const int MaxStringBytes = 16 * 1024;
     private const ushort Major = 0;
-    private const ushort Minor = 3;
+    private const ushort Minor = 4;
     private static ReadOnlySpan<byte> Magic => "CSUI"u8;
     private static readonly UTF8Encoding StrictUtf8 = new(false, true);
 
@@ -183,6 +184,11 @@ public static class ProtocolCodec
                     ValidateSingleLine(r.Text);
                     String(b, r.Text);
                     break;
+                case SliderChangedRecord r:
+                    NonzeroId(b, r.WidgetId);
+                    ValidatePropertyValue(PropertyId.SliderValue, new Float32Value(r.Value));
+                    U32(b, BitConverter.SingleToUInt32Bits(r.Value));
+                    break;
                 case CheckedChangedRecord r:
                     NonzeroId(b, r.WidgetId);
                     b.Add(r.IsChecked ? (byte)1 : (byte)0);
@@ -224,6 +230,7 @@ public static class ProtocolCodec
                 0x106 => new ClosedRecord(),
                 0x107 => new FatalRecord(c.I32(), c.String()),
                 0x108 => new TextChangedRecord(c.NonzeroU64(), c.SingleLine()),
+                0x10A => DecodeSliderChanged(ref c),
                 0x109 => new CheckedChangedRecord(c.NonzeroU64(), c.Bool()),
                 _ => throw new ProtocolException("Unknown event opcode.")
             };
@@ -249,6 +256,14 @@ public static class ProtocolCodec
         return new SetRecord(id, property, value);
     }
 
+    private static SliderChangedRecord DecodeSliderChanged(ref Cursor c)
+    {
+        ulong id = c.NonzeroU64();
+        float value = BitConverter.UInt32BitsToSingle(c.U32());
+        ValidatePropertyValue(PropertyId.SliderValue, new Float32Value(value));
+        return new SliderChangedRecord(id, value);
+    }
+
     private static RejectRecord DecodeReject(ref Cursor c)
     {
         var sequence = c.NonzeroU64();
@@ -263,8 +278,10 @@ public static class ProtocolCodec
         ArgumentNullException.ThrowIfNull(value);
         var expected = property switch
         {
-            PropertyId.Title or PropertyId.Text or PropertyId.InitialText or PropertyId.Placeholder => ValueType.String,
-            PropertyId.Width or PropertyId.Height or PropertyId.Spacing or PropertyId.Padding or PropertyId.FontSize => ValueType.Float32,
+            PropertyId.Title or PropertyId.Text or PropertyId.InitialText or PropertyId.Placeholder
+                or PropertyId.IconName or PropertyId.ImageSource => ValueType.String,
+            PropertyId.Width or PropertyId.Height or PropertyId.Spacing or PropertyId.Padding or PropertyId.FontSize
+                or PropertyId.Progress or PropertyId.SliderValue => ValueType.Float32,
             PropertyId.IsEnabled or PropertyId.IsChecked => ValueType.Bool,
             PropertyId.Orientation => ValueType.Enum16,
             _ => throw new ProtocolException("Unknown property.")
@@ -281,6 +298,7 @@ public static class ProtocolCodec
                 var valid = property switch
                 {
                     PropertyId.Width or PropertyId.Height => f.Value > 0 && f.Value <= 32768,
+                    PropertyId.Progress or PropertyId.SliderValue => f.Value >= 0 && f.Value <= 1,
                     PropertyId.FontSize => f.Value > 0 && f.Value <= 512,
                     _ => f.Value >= 0 && f.Value <= 4096
                 };

@@ -1,10 +1,10 @@
-# AGENTS.md — Cosmic.Net
+# AGENTS.md — COSMIC.NET
 
 This file guides implementation agents working in the Cosmic.Net repository.
 
 ## Project context
 
-Cosmic.Net is an established .NET desktop framework backed by real libcosmic controls. The managed layer owns the public model and application logic; the Rust native layer owns the replica, rendering, and event loop. Treat existing contracts, tests, samples, and reports as the source of truth for current behavior.
+COSMIC.NET is an established .NET desktop framework backed by real libcosmic controls. The managed layer owns the public model and application logic; the Rust native layer owns the replica, rendering, and event loop. Treat existing contracts, tests, samples, and reports as the source of truth for current behavior.
 
 Do not describe the project as a proposal, bootstrap, or first spike unless a document is specifically recording historical context. Update documentation when behavior, ABI, protocol, or supported platforms change.
 

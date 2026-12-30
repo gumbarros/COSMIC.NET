@@ -344,6 +344,7 @@ enum Message {
     Click(u64),
     TextEdited(u64, String),
     CheckedEdited(u64, bool),
+    SliderEdited(u64, f32),
     Ingress,
     Close,
 }
@@ -507,6 +508,14 @@ impl<const SECOND: bool> Application for App<SECOND> {
                     })
                     .map(|()| Task::none())
                 }
+                Message::SliderEdited(widget_id, value)
+                    if self.ready
+                        && !self.close_notified
+                        && self.flags.tree.edit_slider(widget_id, value) =>
+                {
+                    self.emit(Record::SliderChanged { widget_id, value })
+                        .map(|()| Task::none())
+                }
                 Message::Close if !self.close_notified => {
                     self.close_notified = true;
                     cosmic_request_stop(self.flags.id);
@@ -544,7 +553,10 @@ fn render(tree: &Tree, id: u64) -> Element<'_, Message> {
             let children = node.children.iter().map(|&id| {
                 let child = render(tree, id);
                 if tree.node(id).is_some_and(|child| {
-                    matches!(child.kind, WidgetKind::TextBox | WidgetKind::ScrollView)
+                    matches!(
+                        child.kind,
+                        WidgetKind::TextBox | WidgetKind::ScrollView | WidgetKind::Slider
+                    )
                 }) {
                     // An anonymous slot lets Iced reconcile stateful children by name on moves.
                     widget::column([child]).into()
@@ -600,6 +612,68 @@ fn render(tree: &Tree, id: u64) -> Element<'_, Message> {
                 .id(iced::widget::Id::new(format!("cosmic-net-scroll-{id}")))
                 .height(height)
                 .into()
+        }
+        WidgetKind::Slider => {
+            let value = node.number(Property::SliderValue).unwrap_or_default();
+            let mut slider = widget::slider(0.0..=1.0, value, move |value| {
+                Message::SliderEdited(id, value)
+            })
+            .step(0.01_f32);
+            iced::advanced::Widget::<Message, cosmic::Theme, cosmic::Renderer>::set_id(
+                &mut slider,
+                iced::widget::Id::new(format!("cosmic-net-slider-{id}")),
+            );
+            if let Some(width) = node.number(Property::Width) {
+                slider = slider.width(width);
+            }
+            slider.into()
+        }
+        WidgetKind::ProgressBar => {
+            let progress = node.number(Property::Progress).unwrap_or_default();
+            let mut bar = widget::progress_bar::determinate_linear(progress);
+            if let Some(width) = node.number(Property::Width) {
+                bar = bar.width(width);
+            }
+            if let Some(height) = node.number(Property::Height) {
+                bar = bar.girth(height);
+            }
+            bar.into()
+        }
+        WidgetKind::Icon => {
+            let name = node.text(Property::IconName);
+            if name.is_empty() {
+                return widget::space()
+                    .width(node.number(Property::Width).unwrap_or(16.0))
+                    .height(node.number(Property::Height).unwrap_or(16.0))
+                    .into();
+            }
+            let mut icon = widget::icon::from_name(name).icon();
+            if let Some(width) = node.number(Property::Width) {
+                icon = icon.width(iced::Length::Fixed(width));
+            }
+            if let Some(height) = node.number(Property::Height) {
+                icon = icon.height(iced::Length::Fixed(height));
+            }
+            icon.into()
+        }
+        WidgetKind::Image => {
+            let width = node.number(Property::Width);
+            let height = node.number(Property::Height);
+            let source = node.text(Property::ImageSource);
+            if source.is_empty() {
+                return widget::space()
+                    .width(width.unwrap_or_default())
+                    .height(height.unwrap_or_default())
+                    .into();
+            }
+            let mut image = widget::image(widget::image::Handle::from_path(source));
+            if let Some(width) = width {
+                image = image.width(width);
+            }
+            if let Some(height) = height {
+                image = image.height(height);
+            }
+            image.into()
         }
         WidgetKind::Button => {
             let button = widget::button::standard(node.text(Property::Text));
@@ -757,6 +831,113 @@ mod tests {
             );
             assert_eq!(tree.node(3).unwrap().text(Property::InitialText), "日本");
         }
+    }
+
+    #[test]
+    fn display_controls_render_and_slider_routes_input_after_a_move() {
+        use cosmic_protocol::Value;
+        use iced::core::{Event, Point, clipboard, mouse};
+        use iced::runtime::{UserInterface, user_interface::Cache};
+
+        let mut tree = Tree::default();
+        let mut records = [
+            WidgetKind::Window,
+            WidgetKind::StackPanel,
+            WidgetKind::Slider,
+            WidgetKind::ProgressBar,
+            WidgetKind::Icon,
+            WidgetKind::Image,
+        ]
+        .into_iter()
+        .enumerate()
+        .map(|(index, widget)| Record::Create {
+            id: index as u64 + 1,
+            widget,
+        })
+        .collect::<Vec<_>>();
+        for (parent, child, index) in [(1, 2, 0), (2, 3, 0), (2, 4, 1), (2, 5, 2), (2, 6, 3)] {
+            records.push(Record::Insert {
+                parent,
+                child,
+                index,
+            });
+        }
+        for (id, property, value) in [
+            (3, Property::Width, Value::Float32(100.0)),
+            (4, Property::Progress, Value::Float32(0.5)),
+            (4, Property::Width, Value::Float32(100.0)),
+            (4, Property::Height, Value::Float32(8.0)),
+            (
+                5,
+                Property::IconName,
+                Value::String("folder-symbolic".into()),
+            ),
+            (5, Property::Height, Value::Float32(24.0)),
+            (
+                6,
+                Property::ImageSource,
+                Value::String("missing-image.png".into()),
+            ),
+        ] {
+            records.push(Record::Set {
+                id,
+                property,
+                value,
+            });
+        }
+        records.push(Record::SetRoot { id: 1 });
+        tree.apply(Frame {
+            kind: FrameKind::Batch,
+            sequence: 1,
+            revision: 0,
+            records,
+        })
+        .unwrap();
+
+        let size = iced::Size::new(500.0, 300.0);
+        let mut renderer = cosmic::Renderer::new(iced::Font::DEFAULT, iced::Pixels(16.0));
+        let mut ui = UserInterface::build(render(&tree, 1), size, Cache::new(), &mut renderer);
+        let mut messages = Vec::new();
+        ui.update(
+            &[Event::Mouse(mouse::Event::ButtonPressed(
+                mouse::Button::Left,
+            ))],
+            mouse::Cursor::Available(Point::new(25.0, 5.0)),
+            &mut renderer,
+            &mut clipboard::Null,
+            &mut messages,
+        );
+        let cache = ui.into_cache();
+        let [Message::SliderEdited(3, first)] = messages.as_slice() else {
+            panic!("expected slider input, got {messages:?}");
+        };
+        assert!((0.0..0.5).contains(first));
+        assert!(tree.edit_slider(3, *first));
+        assert!(!tree.edit_slider(3, *first));
+        assert!(!tree.edit_slider(3, f32::NAN));
+        assert!(!tree.edit_slider(4, *first));
+        messages.clear();
+
+        tree.apply(Frame {
+            kind: FrameKind::Batch,
+            sequence: 2,
+            revision: 1,
+            records: vec![Record::Move { child: 3, index: 1 }],
+        })
+        .unwrap();
+        let mut ui = UserInterface::build(render(&tree, 1), size, cache, &mut renderer);
+        let position = Point::new(75.0, 13.0);
+        ui.update(
+            &[Event::Mouse(mouse::Event::CursorMoved { position })],
+            mouse::Cursor::Available(position),
+            &mut renderer,
+            &mut clipboard::Null,
+            &mut messages,
+        );
+        let [Message::SliderEdited(3, value)] = messages.as_slice() else {
+            panic!("expected the drag to survive the move, got {messages:?}");
+        };
+        assert!((0.5..1.0).contains(value));
     }
 
     #[test]

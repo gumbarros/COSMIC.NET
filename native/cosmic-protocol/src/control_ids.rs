@@ -13,6 +13,10 @@ pub enum WidgetKind {
     CheckBox = 6,
     Toggler = 7,
     ScrollView = 8,
+    ProgressBar = 9,
+    Icon = 10,
+    Image = 11,
+    Slider = 12,
 }
 
 impl WidgetKind {
@@ -26,6 +30,10 @@ impl WidgetKind {
             6 => Ok(Self::CheckBox),
             7 => Ok(Self::Toggler),
             8 => Ok(Self::ScrollView),
+            9 => Ok(Self::ProgressBar),
+            10 => Ok(Self::Icon),
+            11 => Ok(Self::Image),
+            12 => Ok(Self::Slider),
             _ => Err(CodecError::UnknownWidget),
         }
     }
@@ -46,6 +54,10 @@ pub enum Property {
     InitialText = 10,
     Placeholder = 11,
     IsChecked = 12,
+    Progress = 13,
+    IconName = 14,
+    ImageSource = 15,
+    SliderValue = 16,
 }
 
 impl Property {
@@ -63,6 +75,10 @@ impl Property {
             10 => Ok(Self::InitialText),
             11 => Ok(Self::Placeholder),
             12 => Ok(Self::IsChecked),
+            13 => Ok(Self::Progress),
+            14 => Ok(Self::IconName),
+            15 => Ok(Self::ImageSource),
+            16 => Ok(Self::SliderValue),
             _ => Err(CodecError::UnknownProperty),
         }
     }

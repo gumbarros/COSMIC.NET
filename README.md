@@ -1,4 +1,4 @@
-# Cosmic.Net
+# COSMIC.NET
 
 > **Status: established development project.** Counter, TextInput, the transactional tree, basic controls, and the dispatcher run through the native libcosmic bridge on COSMIC/Wayland. See the [roadmap](docs/roadmap.md) for current work.
 
@@ -66,7 +66,7 @@ dotnet run --project samples/TextInput
 
 TextInput receives edits from two native widgets and updates a C# label. See the [control catalog](docs/controls.md#textbox-bridge-behavior) for behavior and Wayland smoke coverage.
 
-Run the control migration pilot on Wayland:
+Run the control migration pilot on Wayland. Pass an image path to exercise the Image control.
 
 ```sh
 dotnet run --project samples/ControlPilot
@@ -82,7 +82,7 @@ dotnet run --project samples/ControlPilot
 | [Public API](docs/public-api.md) | Controls, events, threading, and MVVM |
 | [Control migration](docs/control-generation.md) | Upstream inventory, batch generation, and validation |
 | [Renderer](docs/rendering.md) | MVU, reconciliation, and identity |
-| [Protocol](contracts/protocol.md) | Binary v0.3 specification, wire format, and events |
+| [Protocol](contracts/protocol.md) | Binary v0.4 specification, wire format, and events |
 | [C header](contracts/cosmic_bridge.h) | ABI contract |
 | [Performance](docs/performance.md) | Budgets and benchmark plan |
 | [Quality and security](docs/quality.md) | Tests, robustness, DI, risks, and release gates |

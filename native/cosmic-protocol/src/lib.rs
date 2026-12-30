@@ -1,6 +1,6 @@
 #![forbid(unsafe_code)]
 
-//! Dependency-free codec for the Cosmic wire protocol v0.3.
+//! Dependency-free codec for the Cosmic wire protocol v0.4.
 
 use core::fmt;
 
@@ -8,7 +8,7 @@ mod control_ids;
 pub use control_ids::{Property, WidgetKind};
 
 pub const MAGIC: [u8; 4] = *b"CSUI";
-pub const VERSION_BYTES: [u8; 4] = [0, 0, 3, 0];
+pub const VERSION_BYTES: [u8; 4] = [0, 0, 4, 0];
 pub const HEADER_LEN: usize = 32;
 pub const MAX_FRAME_LEN: usize = 1024 * 1024;
 pub const MAX_RECORDS: usize = 4096;
@@ -71,6 +71,10 @@ pub enum Record {
     TextChanged {
         widget_id: u64,
         text: String,
+    },
+    SliderChanged {
+        widget_id: u64,
+        value: f32,
     },
     CheckedChanged {
         widget_id: u64,
@@ -247,6 +251,7 @@ impl Record {
                 | Self::Click { .. }
                 | Self::TextChanged { .. }
                 | Self::CheckedChanged { .. }
+                | Self::SliderChanged { .. }
                 | Self::Wake
                 | Self::CloseRequested
                 | Self::Closed
@@ -361,6 +366,14 @@ fn encode_record(r: &Record, out: &mut Vec<u8>) -> Result<(), CodecError> {
             put_u64(&mut b, *widget_id);
             b.push(u8::from(*is_checked));
             0x109
+        }
+        Record::SliderChanged { widget_id, value } => {
+            if *widget_id == 0 || !valid_fraction(*value) {
+                return Err(CodecError::InvalidValue);
+            }
+            put_u64(&mut b, *widget_id);
+            put_u32(&mut b, value.to_bits());
+            0x10A
         }
         Record::Wake => 0x104,
         Record::CloseRequested => 0x105,
@@ -509,6 +522,14 @@ fn decode_record(op: u16, body: &[u8]) -> Result<Record, CodecError> {
                 is_checked: c.boolean()?,
             }
         }
+        0x10A => {
+            let widget_id = c.u64()?;
+            let value = f32::from_bits(c.u32()?);
+            if widget_id == 0 || !valid_fraction(value) {
+                return Err(CodecError::InvalidValue);
+            }
+            Record::SliderChanged { widget_id, value }
+        }
         0x104 => Record::Wake,
         0x105 => Record::CloseRequested,
         0x106 => Record::Closed,
@@ -545,15 +566,23 @@ pub fn valid_input_text(text: &str) -> bool {
     text.len() <= MAX_STRING_LEN && !text.contains(['\0', '\r', '\n'])
 }
 
+pub fn valid_fraction(value: f32) -> bool {
+    (0.0..=1.0).contains(&value)
+}
+
 fn validate_property_value(property: Property, value: &Value) -> Result<(), CodecError> {
     let valid = match (property, value) {
-        (Property::Title | Property::Text, Value::String(_)) => true,
+        (
+            Property::Title | Property::Text | Property::IconName | Property::ImageSource,
+            Value::String(_),
+        ) => true,
         (Property::InitialText | Property::Placeholder, Value::String(text)) => {
             valid_input_text(text)
         }
         (Property::IsEnabled | Property::IsChecked, Value::Bool(_)) => true,
         (Property::Width | Property::Height, Value::Float32(v)) => *v > 0.0 && *v <= 32768.0,
         (Property::Spacing | Property::Padding, Value::Float32(v)) => *v >= 0.0 && *v <= 4096.0,
+        (Property::Progress | Property::SliderValue, Value::Float32(v)) => valid_fraction(*v),
         (Property::FontSize, Value::Float32(v)) => *v > 0.0 && *v <= 512.0,
         (Property::Orientation, Value::Enum16(v)) => *v <= 1,
         _ => false,

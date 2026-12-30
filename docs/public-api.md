@@ -43,6 +43,10 @@ The API is used by [Counter](../samples/Counter/Program.cs) and [TextInput](../s
 
 - `CheckBox` and `Toggler` expose `Text`, `IsChecked` (default `false`), and nullable `OnCheckedChanged`. Native input updates `IsChecked` before invoking the handler on the UI thread. Assignments from C# are silent.
 - `ScrollView` accepts a nullable `Content` control and an optional positive viewport `Height` in logical units. The default fills the space available for scrolling. Its vertical offset is maintained by libcosmic.
+- `ProgressBar.Value` is a determinate fraction from 0 to 1. It defaults to 0.
+- `Icon.Name` selects an XDG theme icon. `Image.Source` is a local raster path. Empty strings clear the respective content. Relative image paths are resolved against the process working directory.
+- `Slider.Value` is a fraction from 0 to 1. Native input uses a step of 0.01. `OnValueChanged` observes the updated value on the UI thread. Assignments from C# are silent. Keyboard arrows act while the pointer is over the control, following the pinned native widget.
+- These display controls accept optional `Width` and `Height` in logical units. `Slider` accepts optional `Width`. An omitted dimension uses the native widget's sizing.
 
 ## Properties and events
 

@@ -65,3 +65,52 @@ public sealed class ScrollView : Control
     public Control? Content { get => content; set => SetContent(ref content, value); }
     public float? Height { get => Number(PropertyId.Height); set => SetNumber(PropertyId.Height, value, 32768, false); }
 }
+
+public sealed class ProgressBar : Control
+{
+    internal override WidgetKind Kind => WidgetKind.ProgressBar;
+
+    public float Value { get => Number(PropertyId.Progress) ?? 0; set => SetNumber(PropertyId.Progress, value, 1, true); }
+    public float? Width { get => Number(PropertyId.Width); set => SetNumber(PropertyId.Width, value, 32768, false); }
+    public float? Height { get => Number(PropertyId.Height); set => SetNumber(PropertyId.Height, value, 32768, false); }
+}
+
+public sealed class Icon : Control
+{
+    internal override WidgetKind Kind => WidgetKind.Icon;
+
+    public string Name { get => String(PropertyId.IconName); set => SetString(PropertyId.IconName, value); }
+    public float? Width { get => Number(PropertyId.Width); set => SetNumber(PropertyId.Width, value, 32768, false); }
+    public float? Height { get => Number(PropertyId.Height); set => SetNumber(PropertyId.Height, value, 32768, false); }
+}
+
+public sealed class Slider : Control
+{
+    internal override WidgetKind Kind => WidgetKind.Slider;
+
+    public float Value { get => Number(PropertyId.SliderValue) ?? 0; set => SetNumber(PropertyId.SliderValue, value, 1, true); }
+    public float? Width { get => Number(PropertyId.Width); set => SetNumber(PropertyId.Width, value, 32768, false); }
+
+    private Action<float>? onValueChanged;
+
+    public Action<float>? OnValueChanged
+    {
+        get => onValueChanged;
+        set { VerifyAccess(); onValueChanged = value; }
+    }
+
+    internal void ApplyValueChange(float value)
+    {
+        Value = value;
+        onValueChanged?.Invoke(value);
+    }
+}
+
+public sealed class Image : Control
+{
+    internal override WidgetKind Kind => WidgetKind.Image;
+
+    public string Source { get => String(PropertyId.ImageSource); set => SetString(PropertyId.ImageSource, value); }
+    public float? Width { get => Number(PropertyId.Width); set => SetNumber(PropertyId.Width, value, 32768, false); }
+    public float? Height { get => Number(PropertyId.Height); set => SetNumber(PropertyId.Height, value, 32768, false); }
+}

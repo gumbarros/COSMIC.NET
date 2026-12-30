@@ -15,9 +15,9 @@ Cosmic.Net is an established implementation. Completed milestones remain documen
 ## Current state
 
 - The managed tree, Rust replica, binary protocol, ABI lifecycle, dispatcher, wakeup, and transactional updates are implemented and covered by tests.
-- Window, StackPanel, TextBlock, Button, TextBox, CheckBox, Toggler, and vertical ScrollView are implemented in the current bridge.
+- Window, StackPanel, TextBlock, Button, TextBox, CheckBox, Toggler, vertical ScrollView, ProgressBar, Icon, Image and Slider are implemented in the current bridge.
 - Counter, TextInput and ControlPilot are the reference managed samples.
-- The M2 control pilot produces managed APIs and cross-language wire IDs from a reviewed manifest. Full inventory normalization and broader generation are follow-up work.
+- The control generator produces managed APIs and cross-language wire IDs from a reviewed manifest. The pin resolves to 66 upstream controls for the Wayland bridge profile. See the [inventory](control-generation.md) for coverage and the next interactive families.
 - The remaining M2 validation covers IME, clipboard, controlled TextBox editing, and real-session keyboard, theme, scale, and accessibility for the pilot controls.
 - Generic application identity and distributable packaging remain tracked design items; the current bridge supports the documented application IDs.
 

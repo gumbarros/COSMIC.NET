@@ -19,7 +19,7 @@ internal sealed class Session
     private ulong eventSequence;
     private ulong revision;
     private TreeSnapshot? pending;
-    private readonly HashSet<ulong> pendingCheckedWrites = [];
+    private readonly HashSet<(ulong, PropertyId)> pendingValueWrites = [];
     private TreeSnapshot? acknowledged;
     private ExceptionDispatchInfo? failure;
     private bool ready;
@@ -95,8 +95,8 @@ internal sealed class Session
         pending = next;
         foreach (var record in records)
         {
-            if (record is SetRecord { Property: PropertyId.IsChecked } write)
-                pendingCheckedWrites.Add(write.Id);
+            if (record is SetRecord { Property: PropertyId.IsChecked or PropertyId.SliderValue } write)
+                pendingValueWrites.Add((write.Id, write.Property));
         }
     }
 
@@ -132,7 +132,7 @@ internal sealed class Session
                 throw new InvalidOperationException("ACK does not match the submitted batch.");
             acknowledged = pending;
             pending = null;
-            pendingCheckedWrites.Clear();
+            pendingValueWrites.Clear();
             revision = frame.Revision;
         }
         else
@@ -161,9 +161,15 @@ internal sealed class Session
                     if (acknowledged?.Find(change.WidgetId) is Control control
                         && control.NodeId == change.WidgetId && control is ICheckable checkable)
                     {
-                        acknowledged.AcceptCheckedChange(change.WidgetId, change.IsChecked,
-                            pendingCheckedWrites.Contains(change.WidgetId) ? null : pending);
+                        AcceptValueChange(change.WidgetId, PropertyId.IsChecked, new BoolValue(change.IsChecked));
                         checkable.ApplyCheckedChange(change.IsChecked);
+                    }
+                    break;
+                case SliderChangedRecord change when ready && !closing:
+                    if (acknowledged?.Find(change.WidgetId) is Slider slider && slider.NodeId == change.WidgetId)
+                    {
+                        AcceptValueChange(change.WidgetId, PropertyId.SliderValue, new Float32Value(change.Value));
+                        slider.ApplyValueChange(change.Value);
                     }
                     break;
                 case CloseRequestedRecord when !closing:
@@ -195,6 +201,10 @@ internal sealed class Session
         if (ready)
             Flush();
     }
+
+    private void AcceptValueChange(ulong id, PropertyId property, ProtocolValue value) =>
+        acknowledged!.AcceptValueChange(id, property, value,
+            pendingValueWrites.Contains((id, property)) ? null : pending);
 
     private static void Check(int result, string operation)
     {

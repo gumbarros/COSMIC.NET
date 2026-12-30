@@ -1,17 +1,41 @@
 {
   "libcosmic_revision": "a5384bcb2d12bd392304f62f4f6c71934451aec8",
+  "iced_revision": "0fd022eb8c086ca9c6a0312adb2e0597977beb25",
   "widgets": {
     "Window": 1, "StackPanel": 2, "TextBlock": 3, "Button": 4, "TextBox": 5,
-    "CheckBox": 6, "Toggler": 7, "ScrollView": 8
+    "CheckBox": 6, "Toggler": 7, "ScrollView": 8, "ProgressBar": 9, "Icon": 10, "Image": 11, "Slider": 12
   },
   "properties": {
     "Title": 1, "Width": 2, "Height": 3, "Text": 4, "IsEnabled": 5, "Spacing": 6,
     "Padding": 7, "Orientation": 8, "FontSize": 9, "InitialText": 10, "Placeholder": 11,
-    "IsChecked": 12
+    "IsChecked": 12, "Progress": 13, "IconName": 14, "ImageSource": 15, "SliderValue": 16
   },
-  "pilot": [
+  "controls": [
     {"name": "CheckBox", "upstream": "cosmic::widget::checkbox", "shape": "toggle"},
     {"name": "Toggler", "upstream": "cosmic::widget::toggler", "shape": "toggle"},
-    {"name": "ScrollView", "upstream": "cosmic::widget::scrollable", "shape": "vertical_scroll"}
+    {"name": "ScrollView", "upstream": "cosmic::widget::scrollable", "shape": "vertical_scroll"},
+    {"name": "ProgressBar", "upstream": "cosmic::widget::progress_bar::determinate_linear", "shape": "display",
+     "properties": [
+       {"name": "Value", "wire": "Progress", "type": "fraction"},
+       {"name": "Width", "wire": "Width", "type": "dimension"},
+       {"name": "Height", "wire": "Height", "type": "dimension"}
+     ]},
+    {"name": "Icon", "upstream": "cosmic::widget::icon::from_name", "shape": "display",
+     "properties": [
+       {"name": "Name", "wire": "IconName", "type": "string"},
+       {"name": "Width", "wire": "Width", "type": "dimension"},
+       {"name": "Height", "wire": "Height", "type": "dimension"}
+     ]},
+    {"name": "Slider", "upstream": "cosmic::widget::slider", "shape": "value_input",
+     "properties": [
+       {"name": "Value", "wire": "SliderValue", "type": "fraction"},
+       {"name": "Width", "wire": "Width", "type": "dimension"}
+     ]},
+    {"name": "Image", "upstream": "cosmic::widget::image", "shape": "display",
+     "properties": [
+       {"name": "Source", "wire": "ImageSource", "type": "string"},
+       {"name": "Width", "wire": "Width", "type": "dimension"},
+       {"name": "Height", "wire": "Height", "type": "dimension"}
+     ]}
   ]
 }
