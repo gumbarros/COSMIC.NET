@@ -1,6 +1,6 @@
 # COSMIC.NET
 
-> **Status: established development project.** Counter, TextInput, the transactional tree, basic controls, and the dispatcher run through the native libcosmic bridge on COSMIC/Wayland. See the [roadmap](docs/roadmap.md) for current work.
+> **Status: established development project.** See the [roadmap](docs/roadmap.md) for current work.
 
 .NET desktop framework for applications using real libcosmic controls. Idiomatic public C# API, with rendering and the event loop in Rust. No WebView, HTML, or visual reimplementation of controls.
 
@@ -31,8 +31,6 @@ CosmicApp.Run(new Window
 });
 ```
 
-Application ID behavior is documented in [ADR 003](docs/adr/003-app-id.md).
-
 ## Principles
 
 - .NET 11. Linux x64/Wayland is the supported baseline.
@@ -41,36 +39,6 @@ Application ID behavior is documented in [ADR 003](docs/adr/003-app-id.md).
 - Narrow C ABI, versioned binary buffers, and atomic transactions.
 - MVVM, XAML, and Native AOT extend the established core without changing its ownership model.
 - Use measured metrics; never claim Rust equivalence without a comparison.
-
-## Getting started
-
-1. Read [AGENTS.md](AGENTS.md), [architecture](docs/architecture.md), and [interop](docs/interop.md).
-2. Read the [wire protocol](contracts/protocol.md) and the relevant [ADR](docs/adr/README.md).
-3. Run `python3 tools/protocol_vectors.py --check` to verify the shared fixtures.
-4. Run the sample and the headless smoke test before changing the bridge.
-5. Record implementation results and decisions in the relevant documentation.
-
-## Run the samples
-
-```sh
-dotnet run --project samples/Counter
-bash eng/m1-smoke.sh --headless
-bash eng/m1-smoke.sh --gui
-```
-
-Counter and the graphical smoke test use a Linux x64 Wayland session. See the [M1 report](docs/spikes/m1-report.md) for the recorded commands and results.
-
-```sh
-dotnet run --project samples/TextInput
-```
-
-TextInput receives edits from two native widgets and updates a C# label. See the [control catalog](docs/controls.md#textbox-bridge-behavior) for behavior and Wayland smoke coverage.
-
-Run the control migration pilot on Wayland. The [coverage report](docs/control-coverage.md) lists the 66 upstream controls mapped by the bridge and the supported API subsets. Pass an image path to exercise the Image control.
-
-```sh
-dotnet run --project samples/ControlPilot
-```
 
 ## Repository map
 
@@ -90,5 +58,3 @@ dotnet run --project samples/ControlPilot
 | [Roadmap](docs/roadmap.md) | Current milestones and backlog |
 | [Decisions](docs/adr/README.md) | Decision records and open questions |
 | [Technical references](docs/references.md) | Primary documentation and references |
-
-Project name and licensing remain subject to maintainer approval for public release.
