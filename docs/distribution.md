@@ -31,4 +31,4 @@ CI runs `dotnet restore/build/test`, `cargo fmt/clippy/test --locked`, native Re
 
 ## Licensing and governance
 
-libcosmic is MPL-2.0 upstream. Confirm every dependency license and the obligations for modified MPL files before distribution. Choose and document a license for new code before public release. Review the Cosmic.Net name and COSMIC branding; do not imply affiliation with System76.
+libcosmic is MPL-2.0 upstream. Confirm every dependency license and the obligations for modified MPL files before distribution. COSMIC.NET code is licensed under the [MIT License](../LICENSE). The project name is COSMIC.NET. Review COSMIC branding before distribution and do not imply affiliation with System76.

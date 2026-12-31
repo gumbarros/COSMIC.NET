@@ -1,8 +1,10 @@
-# COSMIC.NET
+# ![COSMIC.NET](docs/images/cosmic-net-logo.svg)
 
 > **Status: established development project.** See the [roadmap](docs/roadmap.md) for current work.
 
-.NET desktop framework for applications using real libcosmic controls. Idiomatic public C# API, with rendering and the event loop in Rust. No WebView, HTML, or visual reimplementation of controls.
+.NET desktop framework for applications using real [libcosmic](https://github.com/pop-os/libcosmic) controls. Idiomatic public C# API, with rendering and the event loop in Rust.
+
+[![Cosmic.Net Gallery overview running on COSMIC, with a live waveform and interactive audio settings](docs/images/gallery.png)](samples/Gallery)
 
 ## API overview
 
@@ -31,8 +33,6 @@ CosmicApp.Run(new Window
 });
 ```
 
-Application ID behavior is documented in [ADR 003](docs/adr/003-app-id.md).
-
 ## Principles
 
 - .NET 11. Linux x64/Wayland is the supported baseline.
@@ -40,37 +40,6 @@ Application ID behavior is documented in [ADR 003](docs/adr/003-app-id.md).
 - Rust owns the event loop and rendering model; C# owns application logic.
 - Narrow C ABI, versioned binary buffers, and atomic transactions.
 - MVVM, XAML, and Native AOT extend the established core without changing its ownership model.
-- Use measured metrics; never claim Rust equivalence without a comparison.
-
-## Getting started
-
-1. Read [AGENTS.md](AGENTS.md), [architecture](docs/architecture.md), and [interop](docs/interop.md).
-2. Read the [wire protocol](contracts/protocol.md) and the relevant [ADR](docs/adr/README.md).
-3. Run `python3 tools/protocol_vectors.py --check` to verify the shared fixtures.
-4. Run the sample and the headless smoke test before changing the bridge.
-5. Record implementation results and decisions in the relevant documentation.
-
-## Run the samples
-
-```sh
-dotnet run --project samples/Counter
-bash eng/m1-smoke.sh --headless
-bash eng/m1-smoke.sh --gui
-```
-
-Counter and the graphical smoke test use a Linux x64 Wayland session. See the [M1 report](docs/spikes/m1-report.md) for the recorded commands and results.
-
-```sh
-dotnet run --project samples/TextInput
-```
-
-TextInput receives edits from two native widgets and updates a C# label. See the [control catalog](docs/controls.md#textbox-bridge-behavior) for behavior and Wayland smoke coverage.
-
-Run the control migration pilot on Wayland. The [coverage report](docs/control-coverage.md) lists the 66 upstream controls mapped by the bridge and the supported API subsets. Pass an image path to exercise the Image control.
-
-```sh
-dotnet run --project samples/ControlPilot
-```
 
 ## Performance vs Avalonia
 
@@ -120,4 +89,10 @@ BenchmarkDotNet 0.16.0-preview.2: three isolated launches, 30 measured iteration
 | [Decisions](docs/adr/README.md) | Decision records and open questions |
 | [Technical references](docs/references.md) | Primary documentation and references |
 
-Project name and licensing remain subject to maintainer approval for public release.
+## License
+
+COSMIC.NET is licensed under the [MIT License](LICENSE). Third-party components and trademarks remain subject to their respective terms.
+
+## Trademark notice
+
+COSMIC and its logo are trademarks of System76. The COSMIC.NET logo incorporates an adaptation of the COSMIC logo. COSMIC.NET is an independent project and is not affiliated with or endorsed by System76. [COSMIC branding by System76](https://blog.system76.com/blog/post/cosmic-branding).

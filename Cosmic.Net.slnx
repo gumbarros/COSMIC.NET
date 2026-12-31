@@ -12,6 +12,7 @@
     <Folder Name="/samples/">
         <Project Path="samples/Counter/Counter.csproj"/>
         <Project Path="samples/ControlPilot/ControlPilot.csproj"/>
+        <Project Path="samples/Gallery/Gallery.csproj"/>
         <Project Path="samples/HelloWorld/HelloWorld.csproj"/>
         <Project Path="samples/TextInput/TextInput.csproj"/>
     </Folder>

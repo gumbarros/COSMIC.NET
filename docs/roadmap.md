@@ -14,6 +14,8 @@ Cosmic.Net is an established implementation. Completed milestones remain documen
 
 ## Current state
 
+- The project name is COSMIC.NET.
+
 - The managed tree, Rust replica, binary protocol, ABI lifecycle, dispatcher, wakeup, and transactional updates are implemented and covered by tests.
 - The current bridge covers all 66 canonical controls in the pinned Wayland inventory. See the [coverage report](control-coverage.md) for implemented families and API limits.
 - Counter, TextInput and ControlPilot are the reference managed samples.
