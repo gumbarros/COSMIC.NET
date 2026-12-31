@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType></PropertyGroup>
+  <ItemGroup><PackageReference Include="Avalonia.Wayland" Version="12.2.2" /><PackageReference Include="Avalonia.Desktop" Version="12.2.2" /><PackageReference Include="Avalonia.Themes.Fluent2" Version="12.2.2" /><Compile Include="../Shared/DesktopProbe.cs" Link="DesktopProbe.cs" /><Compile Include="../Shared/TodoState.cs" Link="TodoState.cs" /></ItemGroup>
+  
+</Project>

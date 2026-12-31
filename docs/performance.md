@@ -1,6 +1,6 @@
 # Performance and benchmarking
 
-## Hypothesis, not a result
+## Measurement policy
 
 Rendering and visual events remain in Rust. P/Invoke, GC, and .NET startup have costs, and libcosmic does not eliminate view reconstruction. Do not claim Rust-equivalent performance or superiority over Avalonia without measured comparison.
 
@@ -33,3 +33,7 @@ Compare pure Rust and Cosmic.Net JIT/AOT apps with the same tree, libcosmic comm
 Measure startup to Ready and first frame separately; 30 seconds of idle CPU/RSS/GC; 1/100/1000 updates through encode, callback, FFI, queue, validation, commit, and render; click→C#→ACK with monotonic timestamps; trees of 100/1000/10000 nodes; repeated shutdown in fresh processes; and, from M2 onward, typing, IME, scrolling, and equivalent virtualized lists.
 
 Candidate tools are BenchmarkDotNet, Criterion, `perf`, .NET tracing, compositor metrics, and frame profilers. Store raw JSON/CSV, commands, and README files under `benchmarks/results/<id>/`. Publish only reproducible results with hardware and limitations. A shared-runner regression should alert rather than create an unstable gate.
+
+## TODO comparison with Avalonia
+
+The [TODO workload](../benchmarks/Todo/README.md) provides equivalent stateful desktop apps, isolated BenchmarkDotNet construction/update/filter benchmarks, and a paired fresh-process harness for compositor-listed startup, toolkit readiness, idle RSS/PSS/CPU and whole-process CPU under a fixed update load. See the [current report](../benchmarks/Todo/comparison-v2.md) for commands, configuration and measured results. Detached microbenchmarks exclude native submission and rendering; desktop CPU includes native work but does not prove presentation of every intermediate state. The software tiny-skia and Skia/EGL renderer distinction is explicit. Results support only the measured workload/configurations, not general framework superiority.

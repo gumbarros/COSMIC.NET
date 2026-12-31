@@ -23,6 +23,7 @@ mod drag_controls;
 mod layout_controls;
 mod measured_layout;
 mod menu_controls;
+mod pilot_input;
 mod selection_controls;
 mod spin_button_control;
 mod surface_controls;
@@ -360,6 +361,7 @@ pub(crate) enum Message {
     TextEdited(u64, String),
     DocumentAction(u64, widget::text_editor::Action),
     CheckedEdited(u64, bool),
+    FocusPilot(iced::widget::Id),
     SliderEdited(u64, f32),
     PaneResized(u64, f32),
     RectanglesReady,
@@ -532,6 +534,7 @@ impl<const SECOND: bool> Application for App<SECOND> {
                     .and_then(|()| self.drain())
                     .map(|task| Task::batch([task, self.toast_tasks()]))
             }
+            Message::FocusPilot(id) => Ok(iced::widget::operation::focus(id)),
             Message::Ingress if self.ready => self.drain(),
             Message::Ingress => {
                 // Keep early external work queued until the initial ACK and Ready.
@@ -843,14 +846,39 @@ fn render(tree: &Tree, id: u64) -> Element<'_, Message> {
             )
             .into()
         }
-        WidgetKind::CheckBox => widget::checkbox(node.checked())
-            .label(node.text(Property::Text))
-            .on_toggle(move |value| Message::CheckedEdited(id, value))
-            .into(),
-        WidgetKind::Toggler => widget::toggler(node.checked())
-            .label(node.text(Property::Text).to_owned())
-            .on_toggle(move |value| Message::CheckedEdited(id, value))
-            .into(),
+        WidgetKind::CheckBox | WidgetKind::Toggler => {
+            use cosmic::iced_accessibility::accesskit::Role;
+
+            let label = node.text(Property::Text);
+            let checked = node.checked();
+            let on_toggle = move |value| Message::CheckedEdited(id, value);
+            let (child, role) = if node.kind == WidgetKind::CheckBox {
+                (
+                    widget::checkbox(checked)
+                        .label(label)
+                        .on_toggle(on_toggle)
+                        .into(),
+                    Role::CheckBox,
+                )
+            } else {
+                (
+                    widget::toggler(checked)
+                        .label(label.to_owned())
+                        .on_toggle(on_toggle)
+                        .into(),
+                    Role::Switch,
+                )
+            };
+            pilot_input::interactive(
+                child,
+                id,
+                pilot_input::Value::Toggle {
+                    role,
+                    label,
+                    checked,
+                },
+            )
+        }
         WidgetKind::ScrollView => {
             let content = node
                 .children
@@ -869,15 +897,11 @@ fn render(tree: &Tree, id: u64) -> Element<'_, Message> {
             let mut slider = widget::slider(0.0..=1.0, value, move |value| {
                 Message::SliderEdited(id, value)
             })
-            .step(0.01_f32);
-            iced::advanced::Widget::<Message, cosmic::Theme, cosmic::Renderer>::set_id(
-                &mut slider,
-                iced::widget::Id::new(format!("cosmic-net-slider-{id}")),
-            );
+            .step(pilot_input::SLIDER_STEP);
             if let Some(width) = node.number(Property::Width) {
                 slider = slider.width(width);
             }
-            slider.into()
+            pilot_input::interactive(slider.into(), id, pilot_input::Value::Slider(value))
         }
         WidgetKind::ProgressBar => {
             let progress = node.number(Property::Progress).unwrap_or_default();
@@ -1105,6 +1129,98 @@ fn render(tree: &Tree, id: u64) -> Element<'_, Message> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn accessible_pilot_controls_expose_roles_and_labels() {
+        use cosmic::iced_accessibility::accesskit::{
+            Action, ActionRequest, NodeId, Role, Toggled, TreeId,
+        };
+        use cosmic_protocol::Value;
+        use iced::core::{Event, clipboard, mouse};
+        use iced::runtime::{UserInterface, user_interface::Cache};
+        for (kind, role) in [
+            (WidgetKind::CheckBox, Role::CheckBox),
+            (WidgetKind::Toggler, Role::Switch),
+        ] {
+            let mut tree = Tree::default();
+            tree.apply(Frame {
+                kind: FrameKind::Batch,
+                sequence: 1,
+                revision: 0,
+                records: vec![
+                    Record::Create {
+                        id: 1,
+                        widget: WidgetKind::Window,
+                    },
+                    Record::Create {
+                        id: 2,
+                        widget: kind,
+                    },
+                    Record::Set {
+                        id: 2,
+                        property: Property::Text,
+                        value: Value::String("Example".into()),
+                    },
+                    Record::Insert {
+                        parent: 1,
+                        child: 2,
+                        index: 0,
+                    },
+                    Record::SetRoot { id: 1 },
+                ],
+            })
+            .unwrap();
+            let mut renderer = cosmic::Renderer::new(iced::Font::DEFAULT, iced::Pixels(16.0));
+            let mut ui = UserInterface::build(
+                render(&tree, 1),
+                iced::Size::new(500.0, 300.0),
+                Cache::new(),
+                &mut renderer,
+            );
+            let mut messages = Vec::new();
+            ui.update(
+                &[],
+                mouse::Cursor::Unavailable,
+                &mut renderer,
+                &mut clipboard::Null,
+                &mut messages,
+            );
+            let nodes = ui.a11y_nodes(mouse::Cursor::Unavailable);
+            let node = nodes
+                .root()
+                .iter()
+                .chain(nodes.children())
+                .find(|n| n.node().role() == role)
+                .expect("accessible control role");
+            assert_eq!(node.node().label(), Some("Example"));
+            assert_eq!(node.node().toggled(), Some(Toggled::False));
+            assert!(node.node().supports_action(Action::Focus));
+            assert!(node.node().supports_action(Action::Click));
+
+            let target: NodeId = node.id().clone().into();
+            let click = |target_node: NodeId| {
+                Event::A11y(
+                    iced::widget::Id::from(target_node.0),
+                    ActionRequest {
+                        action: Action::Click,
+                        target_tree: TreeId::ROOT,
+                        target_node,
+                        data: None,
+                    },
+                )
+            };
+            ui.update(
+                &[click(NodeId(u64::MAX)), click(target)],
+                mouse::Cursor::Unavailable,
+                &mut renderer,
+                &mut clipboard::Null,
+                &mut messages,
+            );
+            assert!(matches!(
+                messages.as_slice(),
+                [Message::CheckedEdited(2, true)]
+            ));
+        }
+    }
 
     extern "C" fn event(_: *mut c_void, _: *const u8, _: usize) -> i32 {
         CALLBACK
@@ -1123,6 +1239,124 @@ mod tests {
             records: vec![Record::SetRoot { id: 1 }],
         })
         .unwrap()
+    }
+
+    #[test]
+    fn pilot_keyboard_focus_inventory() {
+        use iced::core::widget::operation::Focusable;
+        use iced::core::{Event, Rectangle, clipboard, keyboard, mouse, widget::Operation};
+        use iced::runtime::{UserInterface, user_interface::Cache};
+        use keyboard::{
+            Key, Location, Modifiers,
+            key::{Code, Named, Physical},
+        };
+
+        #[derive(Default)]
+        struct FocusCount(usize);
+        impl Operation for FocusCount {
+            fn traverse(&mut self, visit: &mut dyn FnMut(&mut dyn Operation)) {
+                visit(self);
+            }
+            fn focusable(
+                &mut self,
+                _: Option<&iced::widget::Id>,
+                _: Rectangle,
+                _: &mut dyn Focusable,
+            ) {
+                self.0 += 1;
+            }
+        }
+
+        for kind in [
+            WidgetKind::TextBox,
+            WidgetKind::Button,
+            WidgetKind::CheckBox,
+            WidgetKind::Toggler,
+            WidgetKind::Slider,
+        ] {
+            let mut tree = Tree::default();
+            tree.apply(Frame {
+                kind: FrameKind::Batch,
+                sequence: 1,
+                revision: 0,
+                records: vec![
+                    Record::Create {
+                        id: 1,
+                        widget: WidgetKind::Window,
+                    },
+                    Record::Create {
+                        id: 2,
+                        widget: kind,
+                    },
+                    Record::Insert {
+                        parent: 1,
+                        child: 2,
+                        index: 0,
+                    },
+                    Record::SetRoot { id: 1 },
+                ],
+            })
+            .unwrap();
+            let mut renderer = cosmic::Renderer::new(iced::Font::DEFAULT, iced::Pixels(16.0));
+            let mut ui = UserInterface::build(
+                render(&tree, 1),
+                iced::Size::new(500.0, 300.0),
+                Cache::new(),
+                &mut renderer,
+            );
+            let mut count = FocusCount::default();
+            ui.operate(&renderer, &mut count);
+            assert_eq!(count.0, 1, "{kind:?}");
+            let (key, code) = match kind {
+                WidgetKind::CheckBox => (Key::Character(" ".into()), Code::Space),
+                WidgetKind::Toggler => (Key::Named(Named::Enter), Code::Enter),
+                WidgetKind::Slider => (Key::Named(Named::ArrowRight), Code::ArrowRight),
+                _ => continue,
+            };
+            let event = Event::Keyboard(keyboard::Event::KeyPressed {
+                modified_key: key.clone(),
+                key,
+                physical_key: Physical::Code(code),
+                location: Location::Standard,
+                modifiers: Modifiers::empty(),
+                text: None,
+                repeat: false,
+            });
+
+            let mut messages = Vec::new();
+            ui.update(
+                std::slice::from_ref(&event),
+                mouse::Cursor::Unavailable,
+                &mut renderer,
+                &mut clipboard::Null,
+                &mut messages,
+            );
+            assert!(
+                messages.is_empty(),
+                "{kind:?} must have focus to edit by keyboard"
+            );
+            ui.operate(
+                &renderer,
+                &mut iced::core::widget::operation::focusable::focus(iced::widget::Id::new(
+                    "cosmic-net-input-2",
+                )),
+            );
+            ui.update(
+                &[event],
+                mouse::Cursor::Unavailable,
+                &mut renderer,
+                &mut clipboard::Null,
+                &mut messages,
+            );
+            match (kind, messages.as_slice()) {
+                (WidgetKind::Slider, [Message::SliderEdited(2, value)]) => {
+                    assert_eq!(*value, pilot_input::SLIDER_STEP);
+                }
+                (WidgetKind::CheckBox | WidgetKind::Toggler, [Message::CheckedEdited(2, true)]) => {
+                }
+                _ => panic!("Unexpected keyboard edit for {kind:?}: {messages:?}"),
+            }
+        }
     }
 
     #[test]

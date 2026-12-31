@@ -26,8 +26,8 @@ See [drag, drop, and reordering](controls-drag.md) for text transfers and stable
 
 ## Active control work
 
-1. Validate TextBox typing, cursor, selection, clipboard, focus, and IME composition on Wayland. Define how a managed patch interacts with an edit in progress.
-2. Run the control pilot on Wayland and verify native toggle events, silent programmatic writes, scroll position, theme, scale, keyboard navigation and available accessibility behavior.
+1. TextBox keyboard editing, focus after sibling reorder, UTF-8 clipboard and Fcitx5 Pinyin composition across an unrelated managed patch have real Wayland evidence. See the [M2 interaction report](spikes/m2-interactions-report.md) for exact scope and reproduction.
+2. Live theme switching and 100%/125% rendering passed. CheckBox, Toggler and horizontal Slider support Tab focus, keyboard input and AccessKit actions. The interaction report records the scope of live AT-SPI and output-change validation. Screen-reader acceptance covers a separate gate.
 
 ## TextBox on the pinned commit
 
@@ -58,7 +58,7 @@ dotnet run --project samples/TextInput
 
 Type, move the cursor, select, copy, paste, and confirm Enter updates the correct field. Start IME composition in Field 1, use F6/F7 to reorder or replace fields, and use F8 to clear Field 1 programmatically during an edit. Check focus, selection, reported ID, theme, scale, and keyboard navigation.
 
-The example compiled, but the available sandbox could not connect to `wayland-1`: `NoCompositor` and `EPERM`. Graphical compositor coverage remains an environment-dependent validation item.
+The initial example run could not connect to `wayland-1` from the sandbox (`NoCompositor`/`EPERM`). On 31/12/2026 the host executor exercised the managed TextInput sample with real keyboard, clipboard and IME input. See the [interaction report](spikes/m2-interactions-report.md); the example's F6/F7/F8 cases are not all certified by that run.
 
 ## TextBox bridge behavior
 
@@ -72,7 +72,7 @@ The pilot uses the pinned libcosmic `checkbox`, `toggler` and vertical `scrollab
 dotnet run --project samples/ControlPilot
 ```
 
-Click both toggles, then use **Invert both from C#** and check that the status remains **Programmatic update**. Scroll into the list and use **Move last row to the top** to check offset retention. Verify keyboard interaction, theme, scale and available accessibility behavior on COSMIC/Wayland.
+CheckBox and Toggler are Tab targets. Space or Enter toggles the focused control. Their visible labels and checked states are exposed to assistive technology. Click both toggles, then use **Invert both from C#** and check that the status remains **Programmatic update**. Scroll into the list and use **Move last row to the top** to check offset retention. Verify keyboard interaction, theme, scale and available accessibility behavior on COSMIC/Wayland.
 
 ### Pilot validation
 
@@ -98,7 +98,7 @@ On 30/12/2026 the sandbox used Pop!_OS 26.04 LTS x86-64, .NET SDK 10.0.404, Rust
 
 ProgressBar displays a determinate fraction. Icon resolves a name from the active XDG theme. Image renders a local raster path and preserves the native content-fit behavior. Empty names and paths display blank content. The renderer owns resource loading and caching. Assign a different path to change the image.
 
-Slider updates its managed Value before calling OnValueChanged. Drag state survives a move among siblings. Assigning Value from C# is silent. The pinned widget handles the arrow keys when the pointer is over it. Tab focus and accessibility input are outside this batch.
+Slider updates its managed Value before calling OnValueChanged. Drag state survives a move among siblings. Assigning Value from C# is silent. Tab focuses the horizontal Slider. The arrow keys adjust its value by 0.01 when focused or hovered, within the 0–1 range. AT-SPI exposes the range, step and writable current value. The managed Slider API currently has no accessible-name property.
 
 ### Validation
 
@@ -116,4 +116,4 @@ On 30/12/2026 the validation ran on Pop!_OS 26.04 LTS x86-64 with .NET SDK 10.0.
 | `cargo fmt --manifest-path native/cosmic-protocol/Cargo.toml --check` and `cargo fmt --manifest-path native/cosmic-dotnet-native/Cargo.toml --check` | Both passed. |
 | `WAYLAND_DEBUG=client timeout 20s strace -f -e trace=openat -o /tmp/cosmic-expanded-gui.files dotnet run --no-build --project samples/ControlPilot -- --smoke /usr/share/icons/hicolor/128x128/apps/fcitx.png` | Passed. The compositor received the patched window title and frame buffers. The native process opened the supplied PNG and both themed SVGs. The smoke confirmed that the managed Slider assignment remained silent. |
 
-The headless renderer test verifies native Slider input and continued drag after a sibling move. The managed test verifies snapshot reconciliation across pending writes. The Wayland smoke covers resource loading, update and shutdown. Interactive keyboard behavior, accessibility, theme changes and visual comparison remain open.
+The headless renderer test verifies native Slider input and continued drag after a sibling move. The managed test verifies snapshot reconciliation across pending writes. The lifecycle smoke covers resource loading, update and shutdown. The [interaction report](spikes/m2-interactions-report.md) adds live theme/scale and TextBox input evidence and records the pilot keyboard and AT-SPI checks.

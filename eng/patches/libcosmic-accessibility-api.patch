@@ -1,0 +1,32 @@
+diff --git a/src/lib.rs b/src/lib.rs
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -148,7 +148,10 @@
+ pub mod font;
+ 
+ #[doc(inline)]
+ pub use iced;
+ 
++#[cfg(feature = "a11y")]
++pub use iced_accessibility;
++
+ pub mod icon_theme;
+ pub mod keyboard_nav;
+diff --git a/src/widget/button/widget.rs b/src/widget/button/widget.rs
+--- a/src/widget/button/widget.rs
++++ b/src/widget/button/widget.rs
+@@ -842,7 +842,13 @@
+             }
+         }
+         #[cfg(feature = "a11y")]
+-        Event::A11y(_event_id, iced_accessibility::accesskit::ActionRequest { action, .. }) => {
++        Event::A11y(_, request)
++            if request.target_node
++                == iced_accessibility::accesskit::NodeId::from(
++                    iced_accessibility::A11yId::from(_id),
++                ) =>
++        {
++            let action = &request.action;
+             let state = state();
+             if let Some(on_press) = matches!(action, iced_accessibility::accesskit::Action::Click)
+                 .then_some(on_press)

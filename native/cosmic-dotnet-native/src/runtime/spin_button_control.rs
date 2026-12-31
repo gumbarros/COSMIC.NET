@@ -18,9 +18,9 @@ pub(super) fn render(id: u64, node: &Node) -> Element<'_, Message> {
         Message::SliderEdited(id, value)
     };
     if node.horizontal_or(true) {
-        widget::spin_button::spin_button(label, value, STEP, 0.0, 1.0, change).into()
+        widget::spin_button::spin_button(label, "Value", value, STEP, 0.0, 1.0, change).into()
     } else {
-        widget::spin_button::vertical(label, value, STEP, 0.0, 1.0, change).into()
+        widget::spin_button::vertical(label, "Value", value, STEP, 0.0, 1.0, change).into()
     }
 }
 

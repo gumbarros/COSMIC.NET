@@ -3,6 +3,12 @@
         <File Path="Directory.Build.props"/>
         <File Path="global.json"/>
     </Folder>
+    <Folder Name="/benchmarks/Todo/">
+        <Project Path="benchmarks/Todo/Cosmic/Todo.Cosmic.csproj"/>
+        <Project Path="benchmarks/Todo/Avalonia/Todo.Avalonia.csproj"/>
+        <Project Path="benchmarks/Todo/Benchmarks/Todo.Benchmarks.csproj"/>
+        <Project Path="benchmarks/Todo/Checks/Todo.Checks.csproj"/>
+    </Folder>
     <Folder Name="/samples/">
         <Project Path="samples/Counter/Counter.csproj"/>
         <Project Path="samples/ControlPilot/ControlPilot.csproj"/>

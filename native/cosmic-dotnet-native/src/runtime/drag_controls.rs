@@ -155,17 +155,16 @@ mod tests {
         ));
 
         let tree = tree_with(WidgetKind::DndDestination, 1);
-        let id: std::num::NonZeroU128 = tree
-            .node(2)
-            .unwrap()
-            .drag_destination
-            .clone()
-            .unwrap()
-            .into();
+        let id = widget::DndDestination::<Message>::with_id(
+            widget::space(),
+            tree.node(2).unwrap().drag_destination.clone().unwrap(),
+            TEXT_MIMES.iter().map(|mime| Cow::Borrowed(*mime)).collect(),
+        )
+        .get_drag_id();
         let mut target =
             UserInterface::build(render(&tree, 2), bounds, Cache::new(), &mut renderer);
         messages.clear();
-        let offer = |event| Event::Dnd(DndEvent::Offer(Some(id.get()), event));
+        let offer = |event| Event::Dnd(DndEvent::Offer(Some(id), event));
         target.update(
             &[
                 offer(OfferEvent::Motion { x: 6.0, y: 5.0 }),

@@ -22,3 +22,7 @@ __pycache__/
 /core.[0-9]*
 
 /native/.upstream/
+
+# BenchmarkDotNet generated harnesses and reports
+**/.bdn/
+BenchmarkDotNet.Artifacts/

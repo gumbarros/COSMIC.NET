@@ -9,7 +9,7 @@ crate-type = ["cdylib"]
 
 [dependencies]
 cosmic-protocol = { path = "../cosmic-protocol" }
-cosmic = { package = "libcosmic", path = "../.upstream/libcosmic", default-features = false, features = ["wayland", "tokio"] }
+cosmic = { package = "libcosmic", path = "../.upstream/libcosmic", default-features = false, features = ["wayland", "tokio", "a11y"] }
 
 [profile.dev]
 debug = 0

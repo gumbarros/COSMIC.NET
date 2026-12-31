@@ -1,0 +1,359 @@
+diff --git a/winit/src/a11y.rs b/winit/src/a11y.rs
+--- a/winit/src/a11y.rs
++++ b/winit/src/a11y.rs
+@@ -1,40 +1,36 @@
+ use crate::Control;
+ use crate::futures::futures::channel::mpsc;
+ 
+-use iced_accessibility::accesskit::{
+-    ActivationHandler, Node, NodeId, Role, Tree, TreeId, TreeUpdate,
++use iced_accessibility::{
++    A11yId, A11yTree, Internal,
++    accesskit::{ActivationHandler, Node, NodeId, Role, Tree, TreeId, TreeUpdate},
+ };
+-use iced_accessibility::accesskit_winit::Adapter;
+-use iced_runtime::core;
++use iced_runtime::core::{
++    Rectangle, widget::{Id, Operation, operation::Focusable},
++};
+ 
+ pub struct WinitActivationHandler {
+     pub proxy: mpsc::UnboundedSender<Control>,
+-    pub title: String,
++    pub wake: winit::event_loop::EventLoopProxy,
++    pub id: iced_runtime::core::window::Id,
+ }
+ 
+ impl ActivationHandler for WinitActivationHandler {
+     fn request_initial_tree(
+         &mut self,
+     ) -> Option<iced_accessibility::accesskit::TreeUpdate> {
+-        let node_id = core::id::window_node_id();
+         let _ = self
+             .proxy
+-            .unbounded_send(Control::AccessibilityEnabled(true));
+-        let mut node = Node::new(Role::Window);
+-        node.set_label(self.title.clone());
+-        let root = NodeId(node_id);
+-        Some(TreeUpdate {
+-            tree_id: TreeId::ROOT,
+-            nodes: vec![(root, node)],
+-            tree: Some(Tree::new(root)),
+-            focus: root,
+-        })
++            .unbounded_send(Control::AccessibilityEnabled(self.id, true));
++        let _ = self.wake.wake_up();
++        None
+     }
+ }
+ 
+ pub struct WinitActionHandler {
+-    pub id: core::window::Id,
++    pub id: iced_runtime::core::window::Id,
+     pub proxy: mpsc::UnboundedSender<Control>,
++    pub wake: winit::event_loop::EventLoopProxy,
+ }
+ 
+ impl iced_accessibility::accesskit::ActionHandler for WinitActionHandler {
+@@ -45,11 +41,14 @@
+         let _ = self
+             .proxy
+             .unbounded_send(Control::Accessibility(self.id, request));
++        let _ = self.wake.wake_up();
+     }
+ }
+ 
+ pub struct WinitDeactivationHandler {
+     pub proxy: mpsc::UnboundedSender<Control>,
++    pub wake: winit::event_loop::EventLoopProxy,
++    pub id: iced_runtime::core::window::Id,
+ }
+ 
+ impl iced_accessibility::accesskit::DeactivationHandler
+@@ -58,6 +57,67 @@
+     fn deactivate_accessibility(&mut self) {
+         let _ = self
+             .proxy
+-            .unbounded_send(Control::AccessibilityEnabled(false));
++            .unbounded_send(Control::AccessibilityEnabled(self.id, false));
++        let _ = self.wake.wake_up();
+     }
+ }
++
++#[derive(Default)]
++pub(crate) struct FocusedNode(pub Option<NodeId>);
++
++impl Operation for FocusedNode {
++    fn traverse(&mut self, visit: &mut dyn FnMut(&mut dyn Operation)) {
++        visit(self);
++    }
++
++    fn focusable(
++        &mut self,
++        id: Option<&Id>,
++        _: Rectangle,
++        state: &mut dyn Focusable,
++    ) {
++        if state.is_focused() && !matches!(id, Some(Id(Internal::Set(_)))) {
++            self.0 = id.cloned().map(|id| A11yId::from(id).into());
++        }
++    }
++}
++
++pub(crate) fn tree_update(
++    root: NodeId,
++    title: String,
++    widgets: A11yTree,
++    focused: Option<NodeId>,
++) -> TreeUpdate {
++    let mut window = Node::new(Role::Window);
++    window.set_label(title);
++    window.set_children(Vec::from_iter(
++        widgets.root().iter().map(|node| NodeId::from(node.id().clone())),
++    ));
++    let mut nodes: Vec<_> = widgets.into();
++    let focus = focused.filter(|id| nodes.iter().any(|(node, _)| node == id));
++    nodes.push((root, window));
++    TreeUpdate {
++        tree_id: TreeId::ROOT,
++        nodes,
++        tree: Some(Tree::new(root)),
++        focus: focus.unwrap_or(root),
++    }
++}
++
++pub(crate) fn publish<Message, Theme, Renderer: iced_runtime::core::Renderer>(
++    sender: &mpsc::UnboundedSender<Control>,
++    id: iced_runtime::core::window::Id,
++    title: String,
++    interface: &mut iced_runtime::UserInterface<'_, Message, Theme, Renderer>,
++    renderer: &Renderer,
++    cursor: iced_runtime::core::mouse::Cursor,
++) {
++    let mut focused = FocusedNode::default();
++    interface.operate(renderer, &mut focused);
++    let _ = sender.unbounded_send(Control::AccessibilityTree(
++        id,
++        title,
++        interface.a11y_nodes(cursor),
++        focused.0,
++    ));
++}
+diff --git a/winit/src/lib.rs b/winit/src/lib.rs
+--- a/winit/src/lib.rs
++++ b/winit/src/lib.rs
+@@ -192,7 +192,11 @@
+         #[cfg(feature = "a11y")]
+         adapters: std::collections::HashMap<
+             window::Id,
+-            (u64, iced_accessibility::accesskit_winit::Adapter),
++            (
++                iced_accessibility::accesskit::NodeId,
++                Arc<dyn winit::window::Window>,
++                iced_accessibility::accesskit_winit::Adapter,
++            ),
+         >,
+ 
+         #[cfg(target_arch = "wasm32")]
+@@ -254,6 +258,13 @@
+             window_id: winit::window::WindowId,
+             event: winit::event::WindowEvent,
+         ) {
++            #[cfg(feature = "a11y")]
++            for (_, window, adapter) in self.adapters.values_mut() {
++                if window.id() == window_id {
++                    adapter.process_event(window.as_ref(), &event);
++                }
++            }
++
+             #[cfg(target_os = "windows")]
+             let is_move_or_resize = matches!(
+                 event,
+@@ -373,7 +384,7 @@
+             if let Some(event) = event {
+                 self.sender.start_send(event).expect("Send event");
+             }
+-            loop {
++            while !event_loop.exiting() {
+                 let poll = self.instance.as_mut().poll(&mut self.context);
+ 
+                 match poll {
+@@ -556,17 +567,19 @@
+                             }
+                             #[cfg(feature = "a11y")]
+                             Control::Accessibility(id, event) => {
+-                                self.process_event(
+-                                    event_loop,
+-                                    Some(Event::Accessibility(id, event)),
+-                                );
++                                let _ = self.sender.start_send(Event::Accessibility(id, event));
+                             }
+                             #[cfg(feature = "a11y")]
+-                            Control::AccessibilityEnabled(event) => {
+-                                self.process_event(
+-                                    event_loop,
+-                                    Some(Event::AccessibilityEnabled(event)),
+-                                );
++                            Control::AccessibilityEnabled(id, enabled) => {
++                                let _ = self.sender.start_send(Event::AccessibilityEnabled(id, enabled));
++                            }
++                            #[cfg(feature = "a11y")]
++                            Control::AccessibilityTree(id, title, widgets, focused) => {
++                                if let Some((root, _, adapter)) = self.adapters.get_mut(&id) {
++                                    adapter.update_if_active(|| {
++                                        crate::a11y::tree_update(*root, title, widgets, focused)
++                                    });
++                                }
+                             }
+                             Control::PlatformSpecific(e) => {
+                                 self.sender
+@@ -647,31 +660,34 @@
+             window: Arc<dyn winit::window::Window + 'static>,
+         ) {
+             use crate::a11y::*;
+-            use iced_accessibility::accesskit::{
+-                ActivationHandler, Node, NodeId, Role, Tree, TreeUpdate,
+-            };
++            use iced_accessibility::accesskit::NodeId;
+             use iced_accessibility::accesskit_winit::Adapter;
+ 
+-            let node_id = iced_runtime::core::id::window_node_id();
++            let root = NodeId(iced_runtime::core::id::window_node_id());
+ 
+             let activation_handler = WinitActivationHandler {
+                 proxy: self.control_sender.clone(),
+-                title: String::new(),
++                wake: event_loop.create_proxy(),
++                id,
+             };
+ 
+             let action_handler = WinitActionHandler {
+                 id,
+                 proxy: self.control_sender.clone(),
++                wake: event_loop.create_proxy(),
+             };
+ 
+             let deactivation_handler = WinitDeactivationHandler {
+                 proxy: self.control_sender.clone(),
++                wake: event_loop.create_proxy(),
++                id,
+             };
+ 
+             _ = self.adapters.insert(
+                 id,
+                 (
+-                    node_id,
++                    root,
++                    window.clone(),
+                     Adapter::with_direct_handlers(
+                         event_loop,
+                         window.as_ref(),
+@@ -713,7 +729,7 @@
+     #[cfg(feature = "a11y")]
+     Accessibility(window::Id, iced_accessibility::accesskit::ActionRequest),
+     #[cfg(feature = "a11y")]
+-    AccessibilityEnabled(bool),
++    AccessibilityEnabled(window::Id, bool),
+     #[cfg(feature = "a11y")]
+     A11yAdapter(window::Id),
+     Winit(winit::window::WindowId, winit::event::WindowEvent),
+@@ -743,7 +759,14 @@
+     #[cfg(feature = "a11y")]
+     Accessibility(window::Id, iced_accessibility::accesskit::ActionRequest),
+     #[cfg(feature = "a11y")]
+-    AccessibilityEnabled(bool),
++    AccessibilityEnabled(window::Id, bool),
++    #[cfg(feature = "a11y")]
++    AccessibilityTree(
++        window::Id,
++        String,
++        iced_accessibility::A11yTree,
++        Option<iced_accessibility::accesskit::NodeId>,
++    ),
+     #[cfg(feature = "a11y")]
+     InitAdapter(window::Id, Arc<dyn winit::window::Window>),
+     PlatformSpecific(crate::platform_specific::Event),
+@@ -813,7 +836,7 @@
+     let mut dnd_surface_id: Option<window::Id> = None;
+ 
+     #[cfg(feature = "a11y")]
+-    let mut a11y_enabled = false;
++    let mut a11y_enabled = std::collections::HashSet::new();
+ 
+     #[cfg(all(feature = "linux-theme-detection", target_os = "linux"))]
+     let mut system_theme = {
+@@ -1215,6 +1238,14 @@
+                 };
+                 interact_span.finish();
+ 
++                #[cfg(feature = "a11y")]
++                if a11y_enabled.contains(&id) {
++                    crate::a11y::publish(
++                        &control_sender, id, program.title(id), interface,
++                        &window.renderer, cursor,
++                    );
++                }
++
+                 let draw_span = debug::draw(id);
+                 interface.draw(
+                     &mut window.renderer,
+@@ -1570,6 +1601,19 @@
+                         }
+                     }
+ 
++                    // Publish changed semantics even when Wayland throttles the next frame.
++                    #[cfg(feature = "a11y")]
++                    for (id, window) in window_manager.iter_mut() {
++                        if a11y_enabled.contains(&id)
++                            && let Some(interface) = user_interfaces.get_mut(&id)
++                        {
++                            crate::a11y::publish(
++                                &control_sender, id, program.title(id), interface,
++                                &window.renderer, window.state.cursor(),
++                            );
++                        }
++                    }
++
+                     platform_specific_handler.retain_subsurfaces(|id| {
+                         window_manager.get(id).is_some()
+                             || dnd_surface_id == Some(id)
+@@ -1656,17 +1700,23 @@
+             }
+             #[cfg(feature = "a11y")]
+             Event::Accessibility(id, action_request) => {
+-                match action_request.action {
+-                    iced_accessibility::accesskit::Action::Focus => {
+-                        // TODO send a command for this
+-                    }
+-                    _ => {}
+-                }
+                 events.push((Some(id), conversion::a11y(action_request)));
+             }
+             #[cfg(feature = "a11y")]
+-            Event::AccessibilityEnabled(enabled) => {
+-                a11y_enabled = enabled;
++            Event::AccessibilityEnabled(id, enabled) => {
++                if enabled {
++                    let _ = a11y_enabled.insert(id);
++                    if let Some(window) = window_manager.get_mut(id)
++                        && let Some(interface) = user_interfaces.get_mut(&id)
++                    {
++                        crate::a11y::publish(
++                            &control_sender, id, program.title(id), interface,
++                            &window.renderer, window.state.cursor(),
++                        );
++                    }
++                } else {
++                    let _ = a11y_enabled.remove(&id);
++                }
+             }
+             Event::PlatformSpecific(e) => {
+                 crate::platform_specific::handle_event(
+@@ -2534,6 +2584,7 @@
+                         operation.as_mut().set_window_id(*id);
+ 
+                         ui.operate(&window.renderer, operation.as_mut());
++                        window.raw.request_redraw();
+                     }
+                 }
+ 

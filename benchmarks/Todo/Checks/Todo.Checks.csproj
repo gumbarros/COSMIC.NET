@@ -1,0 +1,4 @@
+<Project Sdk="Microsoft.NET.Sdk">
+<PropertyGroup><OutputType>Exe</OutputType></PropertyGroup>
+<ItemGroup><ProjectReference Include="../../../src/Cosmic.Net/Cosmic.Net.csproj" /><PackageReference Include="Avalonia" Version="12.2.2" /><Compile Include="../Shared/TodoState.cs" Link="TodoState.cs" /><Compile Include="../Cosmic/TodoView.cs" Link="CosmicView.cs" /><Compile Include="../Avalonia/TodoView.cs" Link="AvaloniaView.cs" /></ItemGroup>
+</Project>
