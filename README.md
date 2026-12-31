@@ -1,6 +1,6 @@
 # ![COSMIC.NET](docs/images/cosmic-net-logo.svg)
 
-> **Status: established development project.** See the [roadmap](docs/roadmap.md) for current work.
+> **Status: Under development project.** See the [roadmap](docs/roadmap.md) for current work.
 
 .NET desktop framework for applications using real [libcosmic](https://github.com/pop-os/libcosmic) controls. Idiomatic public C# API, with rendering and the event loop in Rust.
 
