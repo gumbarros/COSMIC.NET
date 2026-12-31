@@ -1,5 +1,6 @@
 using Cosmic.Net;
 using Cosmic.Net.Controls;
+using Cosmic.Net.Controls.Abstractions;
 using Cosmic.Net.Protocol;
 
 var first = new TextBlock("old");
@@ -19,11 +20,10 @@ first.Text = "updated";
 panel.Children.Move(1, 0);
 var updated = TreeSnapshot.Capture(window);
 var patch = updated.Diff(initial, window.NodeId);
-Check(patch.Count == 2 && patch[0] is SetRecord { Id: 3, Property: PropertyId.Text }
-    && patch[1] is MoveRecord { Child: 4, Index: 0 }, "text + move delta");
+Check(patch is [SetRecord { Id: 3, Property: PropertyId.Text }, MoveRecord { Child: 4, Index: 0 }], "text + move delta");
 
 panel.Children.Remove(first);
-Check(first.NodeId == 0 && !first.IsAttached, "detach");
+Check(first is { NodeId: 0, IsAttached: false }, "detach");
 panel.Children.Add(first);
 var replacement = TreeSnapshot.Capture(window).Diff(updated, window.NodeId);
 Check(first.NodeId == 5 && replacement[0] is DeleteSubtreeRecord { Id: 3 }
@@ -58,8 +58,8 @@ input.ApplyEdit("日本");
 Check(textChanges == 1, "duplicate edit does not notify");
 var edited = TreeSnapshot.Capture(window);
 var edits = edited.Diff(editorInitial, window.NodeId);
-Check(edits.Count == 1 && edits[0] is SetRecord { Property: PropertyId.Text } change
-    && change.Id == output.NodeId && change.Value == new StringValue("日本"), "callback updates label without echoing the edit");
+Check(edits is [SetRecord { Property: PropertyId.Text } change]
+      && change.Id == output.NodeId && change.Value == new StringValue("日本"), "callback updates label without echoing the edit");
 var oldInputId = input.NodeId;
 editorPanel.Children.Remove(input);
 editorPanel.Children.Add(input);
@@ -157,6 +157,43 @@ Check(sliderChanges == 2 && TreeSnapshot.Capture(window).Diff(displayWrite, wind
     "a native slider edit is carried into a pending batch for an unrelated property");
 window.Detach();
 
+var verticalSlider = new VerticalSlider { Width = 20, Height = 100, Value = 0.25f };
+var identified = new IdContainer { Content = verticalSlider };
+var section = new SettingsSection { Title = "Volume", Children = { identified } };
+var list = new ListColumn { Children = { section } };
+window.Content = list;
+window.Attach(new Session(window));
+var settingsTree = TreeSnapshot.Capture(window).Diff(null, window.NodeId);
+Check(settingsTree.OfType<CreateRecord>().Select(record => record.WidgetKind).SequenceEqual(
+    [WidgetKind.Window, WidgetKind.ListColumn, WidgetKind.SettingsSection, WidgetKind.IdContainer, WidgetKind.VerticalSlider]),
+    "settings containers own their ordered children and vertical slider");
+Check(settingsTree.OfType<SetRecord>().Any(record => record.Id == verticalSlider.NodeId
+    && record.Property == PropertyId.Height && record.Value == new Float32Value(100)),
+    "vertical slider height reaches the wire");
+float? verticalInput = null;
+verticalSlider.OnValueChanged = value => verticalInput = verticalSlider.Value == value ? value : null;
+((ISliderValue)verticalSlider).ApplyValueChange(0.75f);
+Check(verticalInput == 0.75f, "vertical slider callback sees the updated value");
+identified.Content = null;
+Check(!verticalSlider.IsAttached, "clearing identity container content detaches the child");
+window.Detach();
+
+var anchor = new MouseArea { Content = new TextBlock("Anchor") };
+var popupContent = new NavBarToggle();
+var popover = new Popover(anchor, popupContent) { IsOpen = true };
+window.Content = popover;
+window.Attach(new Session(window));
+var overlayTree = TreeSnapshot.Capture(window).Diff(null, window.NodeId);
+Check(overlayTree.OfType<InsertRecord>().Where(record => record.Parent == popover.NodeId)
+    .Select(record => record.Child).SequenceEqual([anchor.NodeId, popupContent.NodeId]),
+    "popover anchor and popup use ordered slots");
+bool? openEvent = null;
+popover.OnOpenChanged = value => openEvent = value;
+((ICheckable)popover).ApplyCheckedChange(false);
+Check(!popover.IsOpen && openEvent == false, "popover native dismissal updates IsOpen");
+Throws<InvalidOperationException>(() => popover.Popup = anchor, "popover rejects sharing its anchor");
+window.Detach();
+
 int signals = 0;
 var dispatcher = new Dispatcher(() => { signals++; return 0; });
 var ran = new List<int>();
@@ -190,6 +227,70 @@ for (int i = 0; i < 1024; i++)
 Throws<InvalidOperationException>(() => full.Post(() => { }), "queue backpressure");
 full.Stop();
 
+LayoutControlTests.Run();
+MeasuredLayoutTests.Run();
+MenuControlTests.Run();
+SurfaceControlTests.Run();
+DragControlTests.Run();
+SelectionTests.Run();
+TableControlTests.Run();
+DisplayControlTests.Run();
+var editor = new TextEditor { Text = "First\nSecond", Height = 120 };
+window.Content = editor;
+window.Attach(new Session(window));
+var documentInitial = TreeSnapshot.Capture(window);
+editor.Text = "First\nReplacement";
+Check(TreeSnapshot.Capture(window).Diff(documentInitial, window.NodeId).Single() is
+    SetRecord { Property: PropertyId.EditorText, Value: StringValue { Value: "First\nReplacement" } },
+    "multiline document can be replaced while attached");
+string? editorEvent = null;
+editor.OnTextChanged = _ => editorEvent = editor.Text;
+editor.ApplyEdit("Native\nedit");
+Check(editorEvent == "Native\nedit", "document callback observes the new text");
+window.Detach();
+var toaster = new Toaster { Content = new TextBlock("Toast anchor") };
+var firstToast = toaster.Show("First toast");
+window.Content = toaster;
+window.Attach(new Session(window));
+var toastAcknowledged = TreeSnapshot.Capture(window);
+var secondToast = toaster.Show("Replacement toast");
+ulong? dismissalEvent = null;
+toaster.OnToastDismissed = id => dismissalEvent = id;
+Check(toastAcknowledged.AcceptToastDismissal(toaster.NodeId, firstToast, null), "native dismissal clears the acknowledged toast");
+toaster.ApplyDismissed(firstToast);
+Check(toaster.ActiveToastId == secondToast && dismissalEvent is null, "a stale dismissal leaves the replacement active");
+toaster.ApplyDismissed(secondToast);
+Check(toaster.ActiveToastId is null && dismissalEvent == secondToast, "dismissal updates the model before invoking the callback");
+window.Detach();
+var picker = new ColorPicker { Color = new RgbColor(20, 40, 60) };
+window.Content = picker;
+window.Attach(new Session(window));
+var colorAcknowledged = TreeSnapshot.Capture(window);
+var colorEvents = new List<RgbColor>();
+picker.OnColorChanged = _ => colorEvents.Add(picker.Color);
+var pendingColor = new RgbColor(55, 65, 75);
+picker.Color = pendingColor;
+var colorPending = TreeSnapshot.Capture(window);
+var nativeColor = new RgbColor(100, 90, 80);
+colorAcknowledged.AcceptValueChange(picker.NodeId, PropertyId.Color, new RgbColorValue(nativeColor), null);
+picker.ApplyColorChange(nativeColor);
+Check(colorEvents.SequenceEqual([nativeColor]), "only native color updates invoke callbacks with the current color");
+Check(TreeSnapshot.Capture(window).Diff(colorPending, window.NodeId).Single() is
+    SetRecord { Property: PropertyId.Color, Value: RgbColorValue value } && value.Color == nativeColor,
+    "pending color writes reconcile to the last native value");
+window.Detach();
+
+var owned = new StackPanel { Children = { new Button("Owned action") } };
+var lazy = new Lazy { Content = owned };
+Throws<InvalidOperationException>(() => owned.Children.Add(new TextBox()), "composition content limits apply to later descendants");
+var wrapper = new RcElementWrapper { Content = new TextBlock("Owned text") };
+window.Content = new StackPanel { Children = { lazy, wrapper } };
+window.Attach(new Session(window));
+var composition = TreeSnapshot.Capture(window).Diff(null, window.NodeId);
+Check(composition.OfType<CreateRecord>().Any(record => record.WidgetKind == WidgetKind.Lazy) &&
+      composition.OfType<CreateRecord>().Any(record => record.WidgetKind == WidgetKind.RcElementWrapper),
+    "composition wrappers are distinct native nodes");
+window.Detach();
 Console.WriteLine("Managed tree and dispatcher checks passed.");
 
 static void Check(bool condition, string description)

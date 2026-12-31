@@ -1,7 +1,7 @@
 using System.Text.Json;
 using Cosmic.Net.Protocol;
 
-const int HeaderSizeForTest = 32;
+const int headerSizeForTest = 32;
 
 if (args.Length != 1)
 {
@@ -56,7 +56,7 @@ var wrongPayloadLength = (byte[])encoded.Clone();
 wrongPayloadLength[12]++;
 Throws(() => ProtocolCodec.Decode(wrongPayloadLength), "payload length mismatch");
 var unknownWidget = ProtocolCodec.Encode(new ProtocolFrame(FrameKind.Batch, 1, 0, [new CreateRecord(1, WidgetKind.Window)]));
-unknownWidget[HeaderSizeForTest + 8 + 8] = 0xff;
+unknownWidget[headerSizeForTest + 8 + 8] = 0xff;
 Throws(() => ProtocolCodec.Decode(unknownWidget), "unknown widget kind");
 
 Console.WriteLine($"Protocol codec checks passed ({passed} shared fixtures plus boundary and mutation checks).");

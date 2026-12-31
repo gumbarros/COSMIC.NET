@@ -1,12 +1,39 @@
 use cosmic_protocol::{Frame, FrameKind, Property, Record, Value, WidgetKind};
 use std::collections::HashMap;
 
+mod calendar;
+mod color_picker;
+mod drag;
+mod editor;
+mod grouped_dropdown;
+mod measured_layout;
+mod menu;
+mod selection;
+mod surfaces;
+mod table;
+mod toast;
+
 #[derive(Clone)]
 pub(crate) struct Node {
     pub kind: WidgetKind,
     pub children: Vec<u64>,
     pub parent: Option<u64>,
     properties: Vec<(Property, Value)>,
+    color_picker: Option<color_picker::PickerState>,
+    calendar: Option<cosmic::widget::calendar::CalendarModel>,
+    combo_box: Option<selection::ComboBoxState>,
+    segmented_button: Option<std::rc::Rc<selection::SegmentedButtonState>>,
+    grouped_dropdown: Option<std::rc::Rc<grouped_dropdown::GroupedDropdownState>>,
+    editor: Option<std::rc::Rc<editor::EditorContent>>,
+    tooltip_popup: Option<cosmic::iced::window::Id>,
+    pub drag_destination: Option<cosmic::widget::Id>,
+    toast: Option<std::rc::Rc<toast::ToastState>>,
+    latest_toast: u64,
+    menu_generation: u64,
+    menu_measurement: Option<(cosmic::iced::Limits, cosmic::iced::Size)>,
+    table: Option<std::rc::Rc<table::TableReplica>>,
+    pane_grid: Option<std::rc::Rc<measured_layout::PaneLayout>>,
+    rectangle: Option<std::rc::Rc<measured_layout::RectangleReport>>,
 }
 
 impl Node {
@@ -16,6 +43,24 @@ impl Node {
             children: Vec::new(),
             parent: None,
             properties: Vec::new(),
+            color_picker: (kind == WidgetKind::ColorPicker).then(Default::default),
+            calendar: (kind == WidgetKind::Calendar).then(calendar::initial_model),
+            combo_box: (kind == WidgetKind::ComboBox).then(Default::default),
+            segmented_button: matches!(kind, WidgetKind::SegmentedButton | WidgetKind::NavBar)
+                .then(Default::default),
+            grouped_dropdown: (kind == WidgetKind::GroupedDropdown).then(Default::default),
+            editor: (kind == WidgetKind::TextEditor).then(Default::default),
+            tooltip_popup: (kind == WidgetKind::WaylandTooltip)
+                .then(cosmic::iced::window::Id::unique),
+            drag_destination: (kind == WidgetKind::DndDestination).then(cosmic::widget::Id::unique),
+            toast: (kind == WidgetKind::Toaster).then(Default::default),
+            latest_toast: 0,
+            menu_generation: 0,
+            menu_measurement: None,
+            pane_grid: (kind == WidgetKind::PaneGrid).then(Default::default),
+            rectangle: (kind == WidgetKind::RectangleTrackingContainer).then(Default::default),
+            table: matches!(kind, WidgetKind::TableView | WidgetKind::CompactTableView)
+                .then(Default::default),
         }
     }
 
@@ -38,11 +83,36 @@ impl Node {
     }
 
     pub fn checked(&self) -> bool {
-        matches!(self.value(Property::IsChecked), Some(Value::Bool(true)))
+        self.boolean(Property::IsChecked)
+    }
+
+    pub fn boolean(&self, property: Property) -> bool {
+        matches!(self.value(property), Some(Value::Bool(true)))
     }
 
     pub fn horizontal(&self) -> bool {
-        matches!(self.value(Property::Orientation), Some(Value::Enum16(1)))
+        self.horizontal_or(false)
+    }
+
+    pub fn horizontal_or(&self, default: bool) -> bool {
+        match self.value(Property::Orientation) {
+            Some(Value::Enum16(value)) => *value == 1,
+            _ => default,
+        }
+    }
+
+    pub fn enum16(&self, property: Property) -> Option<u16> {
+        match self.value(property) {
+            Some(Value::Enum16(value)) => Some(*value),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn drawing(&self) -> &[cosmic_protocol::DrawingShape] {
+        match self.value(Property::Drawing) {
+            Some(Value::Drawing(shapes)) => shapes,
+            _ => &[],
+        }
     }
 
     fn value(&self, property: Property) -> Option<&Value> {
@@ -60,22 +130,117 @@ impl Node {
             WidgetKind::TextBlock => matches!(property, Text | FontSize),
             WidgetKind::Button => matches!(property, Text | IsEnabled),
             WidgetKind::TextBox => matches!(property, InitialText | Placeholder),
+            WidgetKind::TextEditor => matches!(
+                property,
+                EditorText | Placeholder | Width | Height | FontSize
+            ),
             WidgetKind::CheckBox | WidgetKind::Toggler => matches!(property, Text | IsChecked),
             WidgetKind::ScrollView => property == Height,
             WidgetKind::ProgressBar => matches!(property, Progress | Width | Height),
             WidgetKind::Icon => matches!(property, IconName | Width | Height),
             WidgetKind::Slider => matches!(property, SliderValue | Width),
             WidgetKind::Image => matches!(property, ImageSource | Width | Height),
+            WidgetKind::Space => matches!(property, Width | Height),
+            WidgetKind::Rule => matches!(property, Width | Height | Orientation),
+            WidgetKind::Container => matches!(property, Width | Height | Padding),
+            WidgetKind::AspectRatio => matches!(property, Width | Height | Padding | AspectRatio),
+            WidgetKind::WrapPanel => {
+                matches!(property, Width | Height | Padding | Spacing | Orientation)
+            }
+            WidgetKind::MenuColumn => matches!(property, Width | Height | Padding | Spacing),
+            WidgetKind::MenuBar | WidgetKind::ContextMenu | WidgetKind::ResponsiveMenuBar => {
+                property == MenuItems
+            }
+            WidgetKind::TableView => matches!(property, TableState | Width | Height),
+            WidgetKind::CompactTableView => property == TableState,
+            WidgetKind::SpinButton => matches!(property, SliderValue | Orientation),
+            WidgetKind::VerticalSlider => matches!(property, SliderValue | Width | Height),
+            WidgetKind::Svg | WidgetKind::ImageViewer => {
+                matches!(property, ImageSource | Width | Height)
+            }
+            WidgetKind::CircularProgress => matches!(property, Progress | Width),
+            WidgetKind::SelectableText => matches!(property, Text | FontSize | Width | Height),
+            WidgetKind::Tooltip | WidgetKind::WaylandTooltip | WidgetKind::Warning => {
+                property == Text
+            }
+            WidgetKind::ContextDrawer => matches!(property, Title | IsChecked),
+            WidgetKind::Dropdown | WidgetKind::ComboBox => {
+                matches!(property, SelectionState | Width | Placeholder)
+            }
+            WidgetKind::RadioGroup => matches!(property, SelectionState | Width | Spacing),
+            WidgetKind::GroupedDropdown => {
+                matches!(property, SelectionState | SelectionGroups | Width)
+            }
+            WidgetKind::Popover => matches!(property, IsChecked | IsModal),
+            WidgetKind::NavBarToggle => property == IsChecked,
+            WidgetKind::MouseArea => property == IsEnabled,
+            WidgetKind::SegmentedButton => matches!(property, SelectionState | Width | Orientation),
+            WidgetKind::Dialog => matches!(property, Title | Text | Width | Height | DialogActions),
+            WidgetKind::HeaderBar => property == Title,
+            WidgetKind::NavBar => matches!(property, SelectionState | Width),
+            WidgetKind::Calendar => property == CalendarDate,
+            WidgetKind::Cards => matches!(
+                property,
+                Width | IsChecked | ShowMoreText | ShowLessText | ClearAllText
+            ),
+            WidgetKind::ListColumn | WidgetKind::IdContainer => false,
+            WidgetKind::SettingsSection => property == Title,
+            WidgetKind::Grid => matches!(property, Width | Height | Padding | GridColumns),
+            WidgetKind::PaneGrid => matches!(property, Width | Height | Orientation | PaneRatio),
+            WidgetKind::RectangleTrackingContainer => matches!(property, Width | Height | Padding),
+            WidgetKind::FlexRow => matches!(property, Width | Padding),
+            WidgetKind::ReorderableFlexRow => {
+                matches!(property, Width | Height | Padding | Spacing)
+            }
+            WidgetKind::DndSource => property == DragText,
+            WidgetKind::DndDestination => false,
+            WidgetKind::Canvas => matches!(property, Drawing | Width | Height),
+            WidgetKind::LayerContainer => matches!(property, Width | Height | Padding | ThemeLayer),
+            WidgetKind::Responsive => matches!(property, Width | Height | Breakpoint),
+            WidgetKind::Autosize => matches!(property, MaxWidth | MaxHeight),
+            WidgetKind::Lazy | WidgetKind::RcElementWrapper => false,
+            WidgetKind::ColorPicker => property == Color,
+            WidgetKind::Toaster => property == ToastState,
         };
         if !supported {
             return Err("Property does not apply to widget");
         }
+        self.set_menu_generation(&value)?;
+        if self.tooltip_popup.is_some()
+            && let Value::String(text) = &value
+            && self.text(Text) != text
+        {
+            self.tooltip_popup = Some(cosmic::iced::window::Id::unique());
+        }
+        if let Value::RgbColor(color) = &value {
+            self.update_managed_color(*color)?;
+        }
+        if let Value::Toast { id, text } = &value {
+            self.validate_toast(*id, text)?;
+        }
+        if let (Some(calendar), Value::Date(date)) = (&mut self.calendar, &value) {
+            calendar::set_date(calendar, *date);
+        }
+        if let (Some(combo_box), Value::Selection { items, .. }) = (&mut self.combo_box, &value) {
+            combo_box.set_options(items);
+        }
+        if property == EditorText
+            && let Value::String(text) = &value
+        {
+            if self.text(EditorText) != text {
+                self.editor = Some(std::rc::Rc::new(editor::EditorContent::with_text(text)));
+            }
+        }
+        self.store_property(property, value);
+        Ok(())
+    }
+
+    fn store_property(&mut self, property: Property, value: Value) {
         if let Some((_, current)) = self.properties.iter_mut().find(|(id, _)| *id == property) {
             *current = value;
         } else {
             self.properties.push((property, value));
         }
-        Ok(())
     }
 }
 
@@ -108,6 +273,12 @@ impl Tree {
         staged.sequence = batch.sequence;
         staged.revision = self.revision.checked_add(1).ok_or("Revision exhausted")?;
         *self = staged;
+        for node in self.nodes.values_mut() {
+            node.sync_segmented_button();
+            node.sync_grouped_dropdown(self.revision);
+            node.sync_table();
+            node.sync_panes();
+        }
         Ok(())
     }
 
@@ -129,7 +300,14 @@ impl Tree {
         let Some(node) = self.nodes.get_mut(&id) else {
             return false;
         };
-        matches!(node.kind, WidgetKind::CheckBox | WidgetKind::Toggler)
+        (matches!(
+            node.kind,
+            WidgetKind::CheckBox
+                | WidgetKind::Toggler
+                | WidgetKind::Popover
+                | WidgetKind::NavBarToggle
+                | WidgetKind::ContextDrawer
+        ) || (node.kind == WidgetKind::Cards && node.children.len() >= 2))
             && node.checked() != value
             && node.set(Property::IsChecked, Value::Bool(value)).is_ok()
     }
@@ -138,8 +316,10 @@ impl Tree {
         let Some(node) = self.nodes.get_mut(&id) else {
             return false;
         };
-        node.kind == WidgetKind::Slider
-            && cosmic_protocol::valid_fraction(value)
+        matches!(
+            node.kind,
+            WidgetKind::Slider | WidgetKind::VerticalSlider | WidgetKind::SpinButton
+        ) && cosmic_protocol::valid_fraction(value)
             && node.number(Property::SliderValue).unwrap_or_default() != value
             && node
                 .set(Property::SliderValue, Value::Float32(value))
@@ -220,7 +400,38 @@ impl Tree {
         if index > parent_node.children.len()
             || !matches!(
                 parent_node.kind,
-                WidgetKind::Window | WidgetKind::StackPanel | WidgetKind::ScrollView
+                WidgetKind::Window
+                    | WidgetKind::StackPanel
+                    | WidgetKind::ScrollView
+                    | WidgetKind::Container
+                    | WidgetKind::AspectRatio
+                    | WidgetKind::WrapPanel
+                    | WidgetKind::MenuColumn
+                    | WidgetKind::ContextMenu
+                    | WidgetKind::Tooltip
+                    | WidgetKind::WaylandTooltip
+                    | WidgetKind::ContextDrawer
+                    | WidgetKind::ListColumn
+                    | WidgetKind::SettingsSection
+                    | WidgetKind::IdContainer
+                    | WidgetKind::Grid
+                    | WidgetKind::FlexRow
+                    | WidgetKind::ReorderableFlexRow
+                    | WidgetKind::DndSource
+                    | WidgetKind::DndDestination
+                    | WidgetKind::Popover
+                    | WidgetKind::MouseArea
+                    | WidgetKind::LayerContainer
+                    | WidgetKind::Responsive
+                    | WidgetKind::PaneGrid
+                    | WidgetKind::RectangleTrackingContainer
+                    | WidgetKind::Autosize
+                    | WidgetKind::Toaster
+                    | WidgetKind::Lazy
+                    | WidgetKind::RcElementWrapper
+                    | WidgetKind::Dialog
+                    | WidgetKind::HeaderBar
+                    | WidgetKind::Cards
             )
         {
             return Err("Invalid child position or container");
@@ -255,21 +466,98 @@ impl Tree {
     fn validate(&self) -> Result<(), &'static str> {
         let root = self.root.ok_or("Batch must leave a Window root")?;
         let window = self.node(root).ok_or("Missing Window root")?;
-        if window.children.len() != 1 || window.parent.is_some() {
-            return Err("Window must have exactly one child");
+        let main = match window.children.as_slice() {
+            [main] => *main,
+            [main, drawer]
+                if self
+                    .node(*drawer)
+                    .is_some_and(|node| node.kind == WidgetKind::ContextDrawer) =>
+            {
+                *main
+            }
+            _ => return Err("Window must have content and may have one context drawer"),
+        };
+        if window.parent.is_some()
+            || self
+                .node(main)
+                .is_none_or(|node| node.kind == WidgetKind::ContextDrawer)
+        {
+            return Err("Window requires regular content before the context drawer slot");
         }
         let mut visited = 0;
-        let mut pending = vec![(root, 1)];
-        while let Some((id, depth)) = pending.pop() {
+        let mut pending = vec![(root, 1, false)];
+        while let Some((id, depth, requires_owned)) = pending.pop() {
             let node = self.node(id).ok_or("Missing descendant")?;
+            node.validate_menu()?;
+            if requires_owned
+                && !matches!(
+                    node.kind,
+                    WidgetKind::StackPanel
+                        | WidgetKind::TextBlock
+                        | WidgetKind::Button
+                        | WidgetKind::Space
+                )
+            {
+                return Err("Unsupported native composition descendant");
+            }
+            let child_requires_owned = requires_owned
+                || matches!(node.kind, WidgetKind::Lazy | WidgetKind::RcElementWrapper);
+            if node.kind == WidgetKind::ContextDrawer && node.parent != Some(root) {
+                return Err("ContextDrawer belongs in the Window's context drawer slot");
+            }
+            if node.kind == WidgetKind::GroupedDropdown && !node.groups_partition_options() {
+                return Err("Dropdown groups must partition the options");
+            }
             if depth > cosmic_protocol::MAX_DEPTH {
                 return Err("Widget tree depth limit reached");
             }
-            if node.kind == WidgetKind::ScrollView && node.children.len() > 1 {
-                return Err("ScrollView accepts at most one child");
+            if matches!(
+                node.kind,
+                WidgetKind::ScrollView
+                    | WidgetKind::Container
+                    | WidgetKind::ContextMenu
+                    | WidgetKind::AspectRatio
+                    | WidgetKind::Tooltip
+                    | WidgetKind::WaylandTooltip
+                    | WidgetKind::ContextDrawer
+                    | WidgetKind::IdContainer
+                    | WidgetKind::MouseArea
+                    | WidgetKind::LayerContainer
+                    | WidgetKind::Autosize
+                    | WidgetKind::Toaster
+                    | WidgetKind::Lazy
+                    | WidgetKind::RcElementWrapper
+                    | WidgetKind::DndSource
+                    | WidgetKind::DndDestination
+                    | WidgetKind::RectangleTrackingContainer
+            ) && node.children.len() > 1
+            {
+                return Err("Content slot accepts at most one child");
+            }
+            if node.kind == WidgetKind::Popover && node.children.len() != 2 {
+                return Err("Popover requires an anchor and popup");
+            }
+            if node.kind == WidgetKind::Responsive && node.children.len() != 2 {
+                return Err("Responsive requires compact and wide children");
+            }
+            if node.kind == WidgetKind::PaneGrid && node.children.len() != 2 {
+                return Err("PaneGrid requires exactly two panes");
+            }
+            if node.kind == WidgetKind::Dialog
+                && node.children.len()
+                    < node
+                        .enum16(Property::DialogActions)
+                        .unwrap_or(0)
+                        .count_ones() as usize
+            {
+                return Err("Dialog action slots must have children");
             }
             visited += 1;
-            pending.extend(node.children.iter().map(|&child| (child, depth + 1)));
+            pending.extend(
+                node.children
+                    .iter()
+                    .map(|&child| (child, depth + 1, child_requires_owned)),
+            );
         }
         if visited != self.nodes.len() {
             return Err("Unreachable widgets");

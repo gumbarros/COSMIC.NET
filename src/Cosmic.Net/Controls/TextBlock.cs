@@ -1,3 +1,4 @@
+using Cosmic.Net.Controls.Abstractions;
 using Cosmic.Net.Protocol;
 
 namespace Cosmic.Net.Controls;

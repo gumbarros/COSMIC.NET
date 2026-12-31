@@ -1,20 +1,34 @@
 #![forbid(unsafe_code)]
 
-//! Dependency-free codec for the Cosmic wire protocol v0.4.
+//! Dependency-free codec for the Cosmic wire protocol v0.5.
 
 use core::fmt;
+use std::collections::HashSet;
+use std::sync::Arc;
 
+mod calendar_date;
+pub use calendar_date::CalendarDate;
 mod control_ids;
 pub use control_ids::{Property, WidgetKind};
+mod drawing;
+pub use drawing::{DrawingGeometry, DrawingShape};
+mod menu;
+pub use menu::{MenuItem, MenuItemKind};
+mod selection_groups;
+pub use selection_groups::SelectionGroup;
+mod table;
+pub use table::{TableColumn, TableData, TableRow, TableValue};
 
 pub const MAGIC: [u8; 4] = *b"CSUI";
-pub const VERSION_BYTES: [u8; 4] = [0, 0, 4, 0];
+pub const VERSION_BYTES: [u8; 4] = [0, 0, 5, 0];
 pub const HEADER_LEN: usize = 32;
 pub const MAX_FRAME_LEN: usize = 1024 * 1024;
 pub const MAX_RECORDS: usize = 4096;
 pub const MAX_NODES: usize = 10_000;
 pub const MAX_DEPTH: usize = 128;
 pub const MAX_STRING_LEN: usize = 16 * 1024;
+pub const MAX_SELECTION_ITEMS: usize = 256;
+pub const MAX_SELECTION_PAYLOAD: usize = 64 * 1024;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Frame {
@@ -72,9 +86,53 @@ pub enum Record {
         widget_id: u64,
         text: String,
     },
+    EditorTextChanged {
+        widget_id: u64,
+        text: String,
+    },
+    ColorChanged {
+        widget_id: u64,
+        color: [u8; 3],
+    },
+    ToastDismissed {
+        widget_id: u64,
+        toast_id: u64,
+    },
+    DragStateChanged {
+        widget_id: u64,
+        phase: u16,
+    },
+    TextDropped {
+        widget_id: u64,
+        text: String,
+    },
+    ReorderRequested {
+        widget_id: u64,
+        child_order: Vec<u64>,
+    },
     SliderChanged {
         widget_id: u64,
         value: f32,
+    },
+    PaneResized {
+        widget_id: u64,
+        ratio: f32,
+    },
+    RectangleChanged {
+        widget_id: u64,
+        bounds: RectangleBounds,
+    },
+    SelectionChanged {
+        widget_id: u64,
+        item_id: u64,
+    },
+    MenuInvoked {
+        widget_id: u64,
+        command_id: u64,
+    },
+    CalendarDateChanged {
+        widget_id: u64,
+        date: CalendarDate,
     },
     CheckedChanged {
         widget_id: u64,
@@ -89,12 +147,51 @@ pub enum Record {
     },
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct RectangleBounds {
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub height: f32,
+}
+
+impl RectangleBounds {
+    pub fn is_valid(self) -> bool {
+        self.x.is_finite()
+            && self.y.is_finite()
+            && self.width.is_finite()
+            && self.width >= 0.0
+            && self.height.is_finite()
+            && self.height >= 0.0
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Value {
     String(String),
     Bool(bool),
     Float32(f32),
     Enum16(u16),
+    Selection {
+        selected_id: u64,
+        items: Vec<SelectionItem>,
+    },
+    Drawing(Arc<[DrawingShape]>),
+    Date(CalendarDate),
+    Toast {
+        id: u64,
+        text: String,
+    },
+    RgbColor([u8; 3]),
+    SelectionGroups(Vec<SelectionGroup>),
+    Menu(Arc<[MenuItem]>),
+    Table(TableValue),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SelectionItem {
+    pub id: u64,
+    pub text: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -250,8 +347,19 @@ impl Record {
                 | Self::Reject { .. }
                 | Self::Click { .. }
                 | Self::TextChanged { .. }
+                | Self::EditorTextChanged { .. }
+                | Self::ToastDismissed { .. }
+                | Self::DragStateChanged { .. }
+                | Self::TextDropped { .. }
+                | Self::ReorderRequested { .. }
+                | Self::ColorChanged { .. }
                 | Self::CheckedChanged { .. }
                 | Self::SliderChanged { .. }
+                | Self::PaneResized { .. }
+                | Self::RectangleChanged { .. }
+                | Self::SelectionChanged { .. }
+                | Self::MenuInvoked { .. }
+                | Self::CalendarDateChanged { .. }
                 | Self::Wake
                 | Self::CloseRequested
                 | Self::Closed
@@ -356,6 +464,63 @@ fn encode_record(r: &Record, out: &mut Vec<u8>) -> Result<(), CodecError> {
             put_string(&mut b, text)?;
             0x108
         }
+        Record::EditorTextChanged { widget_id, text } => {
+            if *widget_id == 0 {
+                return Err(CodecError::InvalidValue);
+            }
+            put_u64(&mut b, *widget_id);
+            put_string(&mut b, text)?;
+            0x10E
+        }
+        Record::ColorChanged { widget_id, color } => {
+            if *widget_id == 0 {
+                return Err(CodecError::InvalidValue);
+            }
+            put_u64(&mut b, *widget_id);
+            b.extend_from_slice(color);
+            0x110
+        }
+        Record::ToastDismissed {
+            widget_id,
+            toast_id,
+        } => {
+            if *widget_id == 0 || *toast_id == 0 {
+                return Err(CodecError::InvalidValue);
+            }
+            put_u64(&mut b, *widget_id);
+            put_u64(&mut b, *toast_id);
+            0x10F
+        }
+        Record::DragStateChanged { widget_id, phase } => {
+            if *widget_id == 0 || !(1..=3).contains(phase) {
+                return Err(CodecError::InvalidValue);
+            }
+            put_u64(&mut b, *widget_id);
+            put_u16(&mut b, *phase);
+            0x11A
+        }
+        Record::TextDropped { widget_id, text } => {
+            if *widget_id == 0 {
+                return Err(CodecError::InvalidValue);
+            }
+            put_u64(&mut b, *widget_id);
+            put_string(&mut b, text)?;
+            0x11B
+        }
+        Record::ReorderRequested {
+            widget_id,
+            child_order,
+        } => {
+            if *widget_id == 0 || !valid_child_order(child_order) {
+                return Err(CodecError::InvalidValue);
+            }
+            put_u64(&mut b, *widget_id);
+            put_u16(&mut b, child_order.len() as u16);
+            for &id in child_order {
+                put_u64(&mut b, id);
+            }
+            0x11C
+        }
         Record::CheckedChanged {
             widget_id,
             is_checked,
@@ -374,6 +539,51 @@ fn encode_record(r: &Record, out: &mut Vec<u8>) -> Result<(), CodecError> {
             put_u64(&mut b, *widget_id);
             put_u32(&mut b, value.to_bits());
             0x10A
+        }
+        Record::PaneResized { widget_id, ratio } => {
+            if *widget_id == 0 || !valid_fraction(*ratio) {
+                return Err(CodecError::InvalidValue);
+            }
+            put_u64(&mut b, *widget_id);
+            put_u32(&mut b, ratio.to_bits());
+            0x114
+        }
+        Record::RectangleChanged { widget_id, bounds } => {
+            if *widget_id == 0 || !bounds.is_valid() {
+                return Err(CodecError::InvalidValue);
+            }
+            put_u64(&mut b, *widget_id);
+            for coordinate in [bounds.x, bounds.y, bounds.width, bounds.height] {
+                put_u32(&mut b, coordinate.to_bits());
+            }
+            0x115
+        }
+        Record::SelectionChanged { widget_id, item_id } => {
+            if *widget_id == 0 || *item_id == 0 {
+                return Err(CodecError::InvalidValue);
+            }
+            put_u64(&mut b, *widget_id);
+            put_u64(&mut b, *item_id);
+            0x10B
+        }
+        Record::MenuInvoked {
+            widget_id,
+            command_id,
+        } => {
+            if *widget_id == 0 || *command_id == 0 {
+                return Err(CodecError::InvalidValue);
+            }
+            put_u64(&mut b, *widget_id);
+            put_u64(&mut b, *command_id);
+            0x10D
+        }
+        Record::CalendarDateChanged { widget_id, date } => {
+            if *widget_id == 0 {
+                return Err(CodecError::InvalidValue);
+            }
+            put_u64(&mut b, *widget_id);
+            calendar_date::encode(&mut b, *date);
+            0x10C
         }
         Record::Wake => 0x104,
         Record::CloseRequested => 0x105,
@@ -412,6 +622,48 @@ fn encode_value(value: &Value, out: &mut Vec<u8>) -> Result<(), CodecError> {
             put_u16(out, 4);
             put_u16(out, *v);
             Ok(())
+        }
+        Value::Selection { selected_id, items } => {
+            put_u16(out, 5);
+            put_u64(out, *selected_id);
+            put_u32(out, items.len() as u32);
+            for item in items {
+                put_u64(out, item.id);
+                put_string(out, &item.text)?;
+            }
+            Ok(())
+        }
+        Value::Drawing(shapes) => {
+            put_u16(out, 6);
+            drawing::encode_drawing(out, shapes);
+            Ok(())
+        }
+        Value::Date(date) => {
+            put_u16(out, 7);
+            calendar_date::encode(out, *date);
+            Ok(())
+        }
+        Value::RgbColor(color) => {
+            put_u16(out, 12);
+            out.extend_from_slice(color);
+            Ok(())
+        }
+        Value::Toast { id, text } => {
+            put_u16(out, 11);
+            put_u64(out, *id);
+            put_string(out, text)
+        }
+        Value::SelectionGroups(groups) => {
+            put_u16(out, 8);
+            selection_groups::encode(groups, out)
+        }
+        Value::Menu(items) => {
+            put_u16(out, 9);
+            menu::encode(items, out)
+        }
+        Value::Table(value) => {
+            put_u16(out, 10);
+            table::encode(value, out)
         }
     }
 }
@@ -512,6 +764,73 @@ fn decode_record(op: u16, body: &[u8]) -> Result<Record, CodecError> {
             }
             Record::TextChanged { widget_id, text }
         }
+        0x10E => {
+            let widget_id = c.u64()?;
+            if widget_id == 0 {
+                return Err(CodecError::InvalidValue);
+            }
+            Record::EditorTextChanged {
+                widget_id,
+                text: c.string()?,
+            }
+        }
+        0x110 => {
+            let widget_id = c.u64()?;
+            if widget_id == 0 {
+                return Err(CodecError::InvalidValue);
+            }
+            Record::ColorChanged {
+                widget_id,
+                color: [c.u8()?, c.u8()?, c.u8()?],
+            }
+        }
+        0x10F => {
+            let widget_id = c.u64()?;
+            let toast_id = c.u64()?;
+            if widget_id == 0 || toast_id == 0 {
+                return Err(CodecError::InvalidValue);
+            }
+            Record::ToastDismissed {
+                widget_id,
+                toast_id,
+            }
+        }
+        0x11A => {
+            let widget_id = c.u64()?;
+            let phase = c.u16()?;
+            if widget_id == 0 || !(1..=3).contains(&phase) {
+                return Err(CodecError::InvalidValue);
+            }
+            Record::DragStateChanged { widget_id, phase }
+        }
+        0x11B => {
+            let widget_id = c.u64()?;
+            if widget_id == 0 {
+                return Err(CodecError::InvalidValue);
+            }
+            Record::TextDropped {
+                widget_id,
+                text: c.string()?,
+            }
+        }
+        0x11C => {
+            let widget_id = c.u64()?;
+            let count = usize::from(c.u16()?);
+            if widget_id == 0 || !(2..=MAX_NODES).contains(&count) {
+                return Err(CodecError::InvalidValue);
+            }
+            let mut ids = Cursor::new(c.take(count * size_of::<u64>())?);
+            let child_order = (0..count)
+                .map(|_| ids.u64())
+                .collect::<Result<Vec<_>, _>>()?;
+            if !valid_child_order(&child_order) {
+                return Err(CodecError::InvalidValue);
+            }
+            Record::ReorderRequested {
+                widget_id,
+                child_order,
+            }
+        }
         0x109 => {
             let widget_id = c.u64()?;
             if widget_id == 0 {
@@ -529,6 +848,56 @@ fn decode_record(op: u16, body: &[u8]) -> Result<Record, CodecError> {
                 return Err(CodecError::InvalidValue);
             }
             Record::SliderChanged { widget_id, value }
+        }
+        0x114 => {
+            let widget_id = c.u64()?;
+            let ratio = f32::from_bits(c.u32()?);
+            if widget_id == 0 || !valid_fraction(ratio) {
+                return Err(CodecError::InvalidValue);
+            }
+            Record::PaneResized { widget_id, ratio }
+        }
+        0x115 => {
+            let widget_id = c.u64()?;
+            let bounds = RectangleBounds {
+                x: f32::from_bits(c.u32()?),
+                y: f32::from_bits(c.u32()?),
+                width: f32::from_bits(c.u32()?),
+                height: f32::from_bits(c.u32()?),
+            };
+            if widget_id == 0 || !bounds.is_valid() {
+                return Err(CodecError::InvalidValue);
+            }
+            Record::RectangleChanged { widget_id, bounds }
+        }
+        0x10B => {
+            let widget_id = c.u64()?;
+            let item_id = c.u64()?;
+            if widget_id == 0 || item_id == 0 {
+                return Err(CodecError::InvalidValue);
+            }
+            Record::SelectionChanged { widget_id, item_id }
+        }
+        0x10D => {
+            let widget_id = c.u64()?;
+            let command_id = c.u64()?;
+            if widget_id == 0 || command_id == 0 {
+                return Err(CodecError::InvalidValue);
+            }
+            Record::MenuInvoked {
+                widget_id,
+                command_id,
+            }
+        }
+        0x10C => {
+            let widget_id = c.u64()?;
+            if widget_id == 0 {
+                return Err(CodecError::InvalidValue);
+            }
+            Record::CalendarDateChanged {
+                widget_id,
+                date: calendar_date::decode(&mut c)?,
+            }
         }
         0x104 => Record::Wake,
         0x105 => Record::CloseRequested,
@@ -558,8 +927,38 @@ fn decode_value(c: &mut Cursor<'_>) -> Result<Value, CodecError> {
             }
         }
         4 => Ok(Value::Enum16(c.u16()?)),
+        5 => decode_selection(c),
+        6 => drawing::decode_drawing(c),
+        7 => Ok(Value::Date(calendar_date::decode(c)?)),
+        12 => Ok(Value::RgbColor([c.u8()?, c.u8()?, c.u8()?])),
+        11 => Ok(Value::Toast {
+            id: c.u64()?,
+            text: c.string()?,
+        }),
+        8 => Ok(Value::SelectionGroups(selection_groups::decode(c)?)),
+        9 => Ok(Value::Menu(menu::decode(c)?.into())),
+        10 => Ok(Value::Table(table::decode(c)?)),
         _ => Err(CodecError::UnknownValueType),
     }
+}
+
+fn decode_selection(c: &mut Cursor<'_>) -> Result<Value, CodecError> {
+    if c.remaining() > MAX_SELECTION_PAYLOAD {
+        return Err(CodecError::InvalidValue);
+    }
+    let selected_id = c.u64()?;
+    let count = c.u32()? as usize;
+    if count > MAX_SELECTION_ITEMS || count > c.remaining() / 12 {
+        return Err(CodecError::InvalidValue);
+    }
+    let mut items = Vec::with_capacity(count);
+    for _ in 0..count {
+        items.push(SelectionItem {
+            id: c.u64()?,
+            text: c.string()?,
+        });
+    }
+    Ok(Value::Selection { selected_id, items })
 }
 
 pub fn valid_input_text(text: &str) -> bool {
@@ -570,21 +969,62 @@ pub fn valid_fraction(value: f32) -> bool {
     (0.0..=1.0).contains(&value)
 }
 
+fn valid_child_order(order: &[u64]) -> bool {
+    if !(2..=MAX_NODES).contains(&order.len()) {
+        return false;
+    }
+    let mut unique = HashSet::with_capacity(order.len());
+    order.iter().all(|&id| id != 0 && unique.insert(id))
+}
+
 fn validate_property_value(property: Property, value: &Value) -> Result<(), CodecError> {
     let valid = match (property, value) {
         (
-            Property::Title | Property::Text | Property::IconName | Property::ImageSource,
+            Property::Title
+            | Property::Text
+            | Property::IconName
+            | Property::ImageSource
+            | Property::ShowMoreText
+            | Property::ShowLessText
+            | Property::ClearAllText
+            | Property::EditorText
+            | Property::DragText,
             Value::String(_),
         ) => true,
         (Property::InitialText | Property::Placeholder, Value::String(text)) => {
             valid_input_text(text)
         }
-        (Property::IsEnabled | Property::IsChecked, Value::Bool(_)) => true,
-        (Property::Width | Property::Height, Value::Float32(v)) => *v > 0.0 && *v <= 32768.0,
+        (Property::IsEnabled | Property::IsChecked | Property::IsModal, Value::Bool(_)) => true,
+        (
+            Property::Width
+            | Property::Height
+            | Property::AspectRatio
+            | Property::Breakpoint
+            | Property::MaxWidth
+            | Property::MaxHeight,
+            Value::Float32(v),
+        ) => *v > 0.0 && *v <= 32768.0,
         (Property::Spacing | Property::Padding, Value::Float32(v)) => *v >= 0.0 && *v <= 4096.0,
-        (Property::Progress | Property::SliderValue, Value::Float32(v)) => valid_fraction(*v),
+        (Property::Progress | Property::SliderValue | Property::PaneRatio, Value::Float32(v)) => {
+            valid_fraction(*v)
+        }
         (Property::FontSize, Value::Float32(v)) => *v > 0.0 && *v <= 512.0,
         (Property::Orientation, Value::Enum16(v)) => *v <= 1,
+        (Property::GridColumns, Value::Enum16(v)) => (1..=10_000).contains(v),
+        (Property::ThemeLayer, Value::Enum16(v)) => *v <= 2,
+        (Property::DialogActions, Value::Enum16(v)) => *v <= 3,
+        (Property::SelectionState, Value::Selection { selected_id, items }) => {
+            valid_selection(*selected_id, items)
+        }
+        (Property::Drawing, Value::Drawing(shapes)) => drawing::valid_drawing(shapes),
+        (Property::CalendarDate, Value::Date(_)) => true,
+        (Property::Color, Value::RgbColor(_)) => true,
+        (Property::ToastState, Value::Toast { id, text }) => (*id == 0) == text.is_empty(),
+        (Property::SelectionGroups, Value::SelectionGroups(groups)) => {
+            selection_groups::valid(groups)
+        }
+        (Property::MenuItems, Value::Menu(items)) => menu::valid(items),
+        (Property::TableState, Value::Table(value)) => table::valid(value),
         _ => false,
     };
     if valid {
@@ -592,6 +1032,24 @@ fn validate_property_value(property: Property, value: &Value) -> Result<(), Code
     } else {
         Err(CodecError::InvalidValue)
     }
+}
+
+fn valid_selection(selected_id: u64, items: &[SelectionItem]) -> bool {
+    if items.len() > MAX_SELECTION_ITEMS {
+        return false;
+    }
+    let mut ids = HashSet::with_capacity(items.len());
+    let mut size = 12;
+    for item in items {
+        if item.id == 0 || !ids.insert(item.id) || !valid_input_text(&item.text) {
+            return false;
+        }
+        size += 12 + item.text.len();
+        if size > MAX_SELECTION_PAYLOAD {
+            return false;
+        }
+    }
+    selected_id == 0 || ids.contains(&selected_id)
 }
 
 fn put_string(out: &mut Vec<u8>, s: &str) -> Result<(), CodecError> {
@@ -628,7 +1086,10 @@ impl<'a> Cursor<'a> {
         Self { bytes, pos: 0 }
     }
     fn is_empty(&self) -> bool {
-        self.pos == self.bytes.len()
+        self.remaining() == 0
+    }
+    fn remaining(&self) -> usize {
+        self.bytes.len() - self.pos
     }
     fn take(&mut self, n: usize) -> Result<&'a [u8], CodecError> {
         let end = self.pos.checked_add(n).ok_or(CodecError::LengthMismatch)?;

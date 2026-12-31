@@ -1,0 +1,128 @@
+--- a/src/widget/menu/menu_bar.rs
++++ b/src/widget/menu/menu_bar.rs
+@@ -527,7 +527,11 @@
+     }
+ 
+     fn state(&self) -> tree::State {
+-        tree::State::new(MenuBarState::default())
++        let state = MenuBarState::default();
++        state.inner.with_data_mut(|inner| {
++            inner.tree.children = menu_roots_children(&self.menu_roots);
++        });
++        tree::State::new(state)
+     }
+ 
+     fn children(&self) -> Vec<Tree> {
+--- a/src/widget/context_menu.rs
++++ b/src/widget/context_menu.rs
+@@ -7,7 +7,7 @@
+ use crate::app::cosmic::{WINDOWING_SYSTEM, WindowingSystem};
+ use crate::widget::menu::{
+     self, CloseCondition, Direction, ItemHeight, ItemWidth, MenuBarState, PathHighlight,
+-    init_root_menu, menu_roots_diff,
++    init_root_menu, menu_roots_children, menu_roots_diff,
+ };
+ use derive_setters::Setters;
+ use iced::touch::Finger;
+@@ -258,11 +258,17 @@
+     }
+ 
+     fn state(&self) -> tree::State {
++        let menu_bar_state = MenuBarState::default();
++        if let Some(roots) = &self.context_menu {
++            menu_bar_state.inner.with_data_mut(|inner| {
++                inner.tree.children = menu_roots_children(roots);
++            });
++        }
+         #[allow(clippy::default_trait_access)]
+         tree::State::new(LocalState {
+             context_cursor: Point::default(),
+             fingers_pressed: Default::default(),
+-            menu_bar_state: Default::default(),
++            menu_bar_state,
+             reported_open: false,
+             roots: RcWrapper::new(self.context_menu.clone().unwrap_or_default()),
+             reshape: false,
+--- a/src/widget/menu/menu_inner.rs
++++ b/src/widget/menu/menu_inner.rs
+@@ -1272,7 +1272,7 @@
+                     &aod,
+                     menu.bounds_expand,
+                     root_bounds,
+-                    &mut state.tree.children[0].children,
++                    &mut state.tree.children[i].children,
+                     menu.is_overlay,
+                 );
+                 state.active_root.push(i);
+@@ -1343,8 +1343,7 @@
+             &aod,
+             menu.bounds_expand,
+             root_bounds,
+-            // TODO how to select the tree for the popup
+-            &mut state.tree.children[0].children,
++            &mut state.tree.children[active_roots[0]].children,
+             menu.is_overlay,
+         );
+ 
+--- a/src/widget/responsive_menu_bar.rs
++++ b/src/widget/responsive_menu_bar.rs
+@@ -86,9 +86,39 @@
+         + 'static,
+         trees: Vec<(S, Vec<menu::Item<A, S>>)>,
+     ) -> Element<'a, Message> {
++        let measurement = core.menu_bars.get(&id).copied();
++        self.into_element_with_measurement(
++            measurement,
++            core.main_window_id(),
++            key_binds,
++            id,
++            action_message,
++            trees,
++        )
++    }
++
++    /// Builds a responsive menu using measurements owned by the embedding runtime.
++    ///
++    /// Pass `Some(window::Id::NONE)` to render the native menu within the host window.
++    pub fn into_element_with_measurement<
++        'a,
++        Message: Clone + 'static,
++        A: menu::Action<Message = Message> + Clone,
++        S: Into<std::borrow::Cow<'static, str>> + 'static,
++    >(
++        self,
++        menu_bar_size: Option<(iced::Limits, iced::Size)>,
++        window_id: Option<iced::window::Id>,
++        key_binds: &HashMap<menu::KeyBind, A>,
++        id: crate::widget::Id,
++        action_message: impl Fn(crate::surface::Action<Message>) -> Message
++        + Send
++        + Sync
++        + Clone
++        + 'static,
++        trees: Vec<(S, Vec<menu::Item<A, S>>)>,
++    ) -> Element<'a, Message> {
+         use crate::widget::id_container;
+-
+-        let menu_bar_size = core.menu_bars.get(&id);
+ 
+         #[allow(clippy::if_not_else)]
+         if !menu_bar_size.is_some_and(|(limits, size)| {
+@@ -114,7 +144,7 @@
+                     .item_height(self.item_height)
+                     .spacing(self.spacing)
+                     .on_surface_action(action_message.clone())
+-                    .window_id_maybe(core.main_window_id()),
++                    .window_id_maybe(window_id),
+                     crate::widget::Id::new(format!("menu_bar_expanded_{id}")),
+                 ),
+                 id,
+@@ -149,7 +179,7 @@
+                     .item_width(self.collapsed_item_width)
+                     .spacing(self.spacing)
+                     .on_surface_action(action_message.clone())
+-                    .window_id_maybe(core.main_window_id()),
++                    .window_id_maybe(window_id),
+                     crate::widget::Id::new(format!("menu_bar_collapsed_{id}")),
+                 ),
+                 id,

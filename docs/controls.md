@@ -2,7 +2,9 @@
 
 The Cosmic.Net catalog follows the libcosmic commit pinned by [prepare-libcosmic.sh](../eng/prepare-libcosmic.sh). A control is included only after the real widget is located, the mapping is exercised, and its limitations are documented.
 
-See the [inventory and batch migration workflow](control-generation.md) for extraction commands, manifest review, and the role of a C# source generator.
+See the [inventory and batch migration workflow](control-generation.md) for extraction commands, manifest review, and maintenance of the C# classes.
+
+See the [coverage report](control-coverage.md) for the wire v0.5 control families and their API limits.
 
 ## Per-control record
 
@@ -16,7 +18,11 @@ See the [inventory and batch migration workflow](control-generation.md) for extr
 | Evidence | property/reconciliation tests, sample, and Wayland smoke |
 | Limits | observed layout, theme, accessibility, or input gaps |
 
-The [v0.4 protocol](../contracts/protocol.md) covers the M1 controls, TextBox, the M2 pilot, display controls and Slider. Before adding an opcode or changing a field, update the contract, relevant ADR, fixtures, and both codecs. Rust adapters remain responsible for the real libcosmic API and ephemeral widget state.
+The [wire protocol](../contracts/protocol.md) defines the supported widgets, properties, events and value types. Before adding an opcode or changing a field, update the contract, relevant ADR, fixtures, and both codecs. Rust adapters remain responsible for the real libcosmic API and ephemeral widget state.
+
+See the [menu controls](controls-menus.md) for bar, responsive bar, and context menu composition and command events.
+
+See [drag, drop, and reordering](controls-drag.md) for text transfers and stable child order.
 
 ## Active control work
 

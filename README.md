@@ -66,7 +66,7 @@ dotnet run --project samples/TextInput
 
 TextInput receives edits from two native widgets and updates a C# label. See the [control catalog](docs/controls.md#textbox-bridge-behavior) for behavior and Wayland smoke coverage.
 
-Run the control migration pilot on Wayland. Pass an image path to exercise the Image control.
+Run the control migration pilot on Wayland. The [coverage report](docs/control-coverage.md) lists the 66 upstream controls mapped by the bridge and the supported API subsets. Pass an image path to exercise the Image control.
 
 ```sh
 dotnet run --project samples/ControlPilot
@@ -80,9 +80,9 @@ dotnet run --project samples/ControlPilot
 | [Architecture](docs/architecture.md) | Components and responsibilities |
 | [Interop](docs/interop.md) | ABI, ownership, lifecycle, and dispatcher |
 | [Public API](docs/public-api.md) | Controls, events, threading, and MVVM |
-| [Control migration](docs/control-generation.md) | Upstream inventory, batch generation, and validation |
+| [Control migration](docs/control-generation.md) | Upstream inventory, protocol ID generation, and validation |
 | [Renderer](docs/rendering.md) | MVU, reconciliation, and identity |
-| [Protocol](contracts/protocol.md) | Binary v0.4 specification, wire format, and events |
+| [Protocol](contracts/protocol.md) | Binary v0.5 specification, wire format, and events |
 | [C header](contracts/cosmic_bridge.h) | ABI contract |
 | [Performance](docs/performance.md) | Budgets and benchmark plan |
 | [Quality and security](docs/quality.md) | Tests, robustness, DI, risks, and release gates |

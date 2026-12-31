@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using Cosmic.Net.Controls.Abstractions;
 using Cosmic.Net.Protocol;
 
 namespace Cosmic.Net.Controls;
@@ -29,9 +30,9 @@ public sealed class StackPanel : Control
 
     public sealed class ControlCollection : Collection<Control>
     {
-        private readonly StackPanel owner;
+        private readonly Control owner;
 
-        internal ControlCollection(StackPanel owner) => this.owner = owner;
+        internal ControlCollection(Control owner) => this.owner = owner;
 
         public void Move(int fromIndex, int toIndex)
         {

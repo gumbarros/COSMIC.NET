@@ -222,11 +222,15 @@ def main():
                      if cosmic.path(item_id) == ("cosmic", "widget"))
     inventory.add(("cosmic", "widget"), cosmic, str(widget_id), False, frozenset())
     manifest = read(ROOT / "contracts/control-manifest.json")
+    reviewed = set(manifest["upstream_constructors"].values())
+    reviewed_types = {path for paths in manifest["upstream_types"].values() for path in paths}
     constructors = set().union(*(group["constructors"] for group in inventory.controls.values()))
-    missing = sorted(control["name"] for control in manifest["controls"]
-                     if control["upstream"] not in constructors)
-    if args.check_manifest and missing:
-        parser.error(f'{args.profile} is missing constructors for {", ".join(missing)}')
+    missing = sorted(reviewed - constructors)
+    missing_types = sorted(reviewed_types - inventory.controls.keys())
+    if args.check_manifest and (missing or missing_types):
+        parser.error(f'{args.profile} is missing reviewed paths {", ".join(missing + missing_types)}')
+    covered = sorted(canonical for canonical, group in inventory.controls.items()
+                     if canonical in reviewed_types or reviewed.intersection(group["constructors"]))
     capabilities, capability_groups = capability_report(inventory)
     print(json.dumps({
         "profile": args.profile,
@@ -235,6 +239,11 @@ def main():
         "iced_revision": manifest["iced_revision"],
         "packages": features(read(args.metadata), docs),
         "control_count": len(inventory.controls),
+        "managed_coverage": {
+            "canonical_count": len(covered),
+            "uncovered": sorted(inventory.controls.keys() - set(covered)),
+            "missing_types": missing_types,
+        },
         "missing_managed_constructors": missing,
         "controls": [
             {"canonical": canonical, "capabilities": capabilities[canonical],

@@ -6,9 +6,14 @@ root=$PWD
 revision=a5384bcb2d12bd392304f62f4f6c71934451aec8
 iced_revision=0fd022eb8c086ca9c6a0312adb2e0597977beb25
 url=https://github.com/pop-os/libcosmic.git
-patch="$root/eng/patches/iced-sctk-shutdown.patch"
+iced_patch="$root/eng/patches/iced-sctk-shutdown.patch"
+cosmic_patches=(
+    "$root/eng/patches/libcosmic-aspect-ratio-tree.patch"
+    "$root/eng/patches/libcosmic-menu-state.patch"
+    "$root/eng/patches/libcosmic-rectangle-tracking-report.patch"
+)
 sources="$root/native/.upstream"
-patch_id=$(git hash-object "$patch")
+patch_id=$(git hash-object "$iced_patch" "${cosmic_patches[@]}" | git hash-object --stdin)
 checkout="libcosmic-$revision-$patch_id"
 
 mkdir -p -- "$sources"
@@ -41,7 +46,8 @@ if [[ ! -f "$sources/$checkout/.cosmic-net-prepared" ]]; then
     fi
     [[ $(git -C "$stage" rev-parse HEAD) == "$revision" ]]
     [[ $(git -C "$stage/iced" rev-parse HEAD) == "$iced_revision" ]]
-    git -C "$stage/iced" apply "$patch"
+    git -C "$stage/iced" apply "$iced_patch"
+    git -C "$stage" apply "${cosmic_patches[@]}"
     touch "$stage/.cosmic-net-prepared"
     mv -- "$stage" "$sources/$checkout"
     trap - EXIT

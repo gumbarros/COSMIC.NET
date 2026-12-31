@@ -1,0 +1,30 @@
+diff --git a/src/widget/aspect_ratio.rs b/src/widget/aspect_ratio.rs
+--- a/src/widget/aspect_ratio.rs
++++ b/src/widget/aspect_ratio.rs
+@@ -157,4 +157,20 @@
+     Renderer: iced_core::Renderer,
+ {
++    fn tag(&self) -> iced_core::widget::tree::Tag {
++        self.container.tag()
++    }
++
++    fn state(&self) -> iced_core::widget::tree::State {
++        self.container.state()
++    }
++
++    fn id(&self) -> Option<iced_core::widget::Id> {
++        Widget::id(&self.container)
++    }
++
++    fn set_id(&mut self, id: iced_core::widget::Id) {
++        self.container.set_id(id);
++    }
++
+     fn children(&self) -> Vec<Tree> {
+         self.container.children()
+@@ -180,4 +196,4 @@
+         );
+         self.container
+-            .layout(&mut tree.children[0], renderer, &custom_limits)
++            .layout(tree, renderer, &custom_limits)
+     }

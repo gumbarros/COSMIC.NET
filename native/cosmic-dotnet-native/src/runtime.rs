@@ -15,6 +15,19 @@ use std::sync::atomic::{AtomicI32, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::task::Poll;
 
+mod calendar_control;
+mod color_picker_control;
+mod composition_controls;
+mod display_controls;
+mod drag_controls;
+mod layout_controls;
+mod measured_layout;
+mod menu_controls;
+mod selection_controls;
+mod spin_button_control;
+mod surface_controls;
+mod table_controls;
+
 const PROTOCOL: i32 = -5;
 const LIMIT: i32 = -7;
 const VERSION: i32 = -2;
@@ -336,15 +349,34 @@ struct App<const SECOND: bool> {
     flags: Flags,
     ready: bool,
     close_notified: bool,
+    active_tooltip: Option<surface_controls::ActiveTooltip>,
+    last_rectangle_report: u64,
 }
 
 #[derive(Clone, Debug)]
-enum Message {
+pub(crate) enum Message {
     Opened,
     Click(u64),
     TextEdited(u64, String),
+    DocumentAction(u64, widget::text_editor::Action),
     CheckedEdited(u64, bool),
     SliderEdited(u64, f32),
+    PaneResized(u64, f32),
+    RectanglesReady,
+    SelectionEdited(u64, u64),
+    MenuInvoked(u64, u64, u64),
+    MenuSurface(u64, u64, cosmic::surface::Action<Message>),
+    CalendarNavigate(u64, bool),
+    CalendarEdited(u64, cosmic_protocol::CalendarDate),
+    TooltipSurface(u64, iced::window::Id, cosmic::surface::Action<Message>),
+    TooltipLeave(u64, iced::window::Id),
+    TooltipClosed(iced::window::Id),
+    ColorEdited(u64, u64, widget::color_picker::ColorPickerUpdate),
+    ToastDismissed(u64, u64),
+    DragStateChanged(u64, u16),
+    TextDropped(u64, Option<String>),
+    ReorderRequested(u64, u64, Vec<u64>),
+    NativeToastClose,
     Ingress,
     Close,
 }
@@ -379,6 +411,19 @@ impl<const SECOND: bool> App<SECOND> {
 
     fn emit(&self, record: Record) -> Result<(), i32> {
         send(&self.flags.events, record)
+    }
+
+    fn toast_tasks(&mut self) -> Task<Message> {
+        Task::batch(
+            self.flags
+                .tree
+                .sync_toasts()
+                .map(|(widget_id, toast_id, task)| {
+                    task.map(move |_| {
+                        cosmic::Action::App(Message::ToastDismissed(widget_id, toast_id))
+                    })
+                }),
+        )
     }
 
     fn drain(&mut self) -> Result<Task<Message>, i32> {
@@ -419,6 +464,9 @@ impl<const SECOND: bool> App<SECOND> {
             if title != previous_title {
                 tasks.push(self.set_window_title(title.to_owned(), WINDOW));
             }
+            self.sync_context_drawer();
+            tasks.push(self.prune_tooltip());
+            tasks.push(self.toast_tasks());
         }
         if wake {
             self.emit(Record::Wake)?;
@@ -447,87 +495,239 @@ impl<const SECOND: bool> Application for App<SECOND> {
             flags,
             ready: false,
             close_notified: false,
+            active_tooltip: None,
+            last_rectangle_report: 0,
         };
+        app.sync_context_drawer();
         let task = app.set_window_title(window_title, WINDOW);
         (app, task)
     }
 
     fn subscription(&self) -> iced::Subscription<Message> {
         iced::Subscription::batch([
-            iced::window::open_events().map(|_| Message::Opened),
+            iced::window::open_events().filter_map(|id| (id == WINDOW).then_some(Message::Opened)),
             iced::Subscription::run_with(self.flags.id, ingress),
+            iced::Subscription::run(measured_layout::rectangle_reports),
         ])
     }
 
     fn on_app_exit(&mut self) -> Option<Message> {
         Some(Message::Close)
     }
-    fn on_close_requested(&self, _: iced::window::Id) -> Option<Message> {
-        Some(Message::Close)
+    fn on_close_requested(&self, id: iced::window::Id) -> Option<Message> {
+        Some(if id == WINDOW {
+            Message::Close
+        } else {
+            Message::TooltipClosed(id)
+        })
     }
 
     fn update(&mut self, message: Message) -> Task<Message> {
-        let result =
-            match message {
-                Message::Opened if !self.ready => {
-                    self.ready = true;
-                    self.emit(Record::Ack { batch_sequence: 1 })
-                        .and_then(|()| self.emit(Record::Ready))
-                        .and_then(|()| self.drain())
-                }
-                Message::Ingress if self.ready => self.drain(),
-                Message::Ingress => {
-                    // Keep early external work queued until the initial ACK and Ready.
+        let result = match message {
+            Message::Opened if !self.ready => {
+                self.ready = true;
+                measured_layout::notify_rectangles();
+                self.emit(Record::Ack { batch_sequence: 1 })
+                    .and_then(|()| self.emit(Record::Ready))
+                    .and_then(|()| self.drain())
+                    .map(|task| Task::batch([task, self.toast_tasks()]))
+            }
+            Message::Ingress if self.ready => self.drain(),
+            Message::Ingress => {
+                // Keep early external work queued until the initial ACK and Ready.
+                Ok(Task::none())
+            }
+            Message::Click(widget_id)
+                if self.ready
+                    && !self.close_notified
+                    && self.flags.tree.node(widget_id).is_some_and(|node| {
+                        node.kind == WidgetKind::Warning
+                            || (node.kind == WidgetKind::Cards
+                                && node.checked()
+                                && node.children.len() >= 2)
+                            || (matches!(node.kind, WidgetKind::Button | WidgetKind::MouseArea)
+                                && node.enabled())
+                    }) =>
+            {
+                self.emit(Record::Click { widget_id })
+                    .map(|()| Task::none())
+            }
+            Message::TextEdited(widget_id, text)
+                if self.ready
+                    && !self.close_notified
+                    && self.flags.tree.edit_text(widget_id, &text) =>
+            {
+                self.emit(Record::TextChanged { widget_id, text })
+                    .map(|()| Task::none())
+            }
+            Message::DocumentAction(widget_id, action) if self.ready && !self.close_notified => {
+                if let Some(text) = self.flags.tree.edit_document(widget_id, action) {
+                    self.emit(Record::EditorTextChanged { widget_id, text })
+                        .map(|()| Task::none())
+                } else {
                     Ok(Task::none())
                 }
-                Message::Click(widget_id)
-                    if self.ready
-                        && self.flags.tree.node(widget_id).is_some_and(|node| {
-                            node.kind == WidgetKind::Button && node.enabled()
-                        }) =>
-                {
-                    self.emit(Record::Click { widget_id })
-                        .map(|()| Task::none())
-                }
-                Message::TextEdited(widget_id, text)
-                    if self.ready
-                        && !self.close_notified
-                        && self.flags.tree.edit_text(widget_id, &text) =>
-                {
-                    self.emit(Record::TextChanged { widget_id, text })
-                        .map(|()| Task::none())
-                }
-                Message::CheckedEdited(widget_id, is_checked)
-                    if self.ready
-                        && !self.close_notified
-                        && self.flags.tree.edit_checked(widget_id, is_checked) =>
-                {
-                    self.emit(Record::CheckedChanged {
-                        widget_id,
-                        is_checked,
-                    })
+            }
+            Message::CheckedEdited(widget_id, is_checked)
+                if self.ready
+                    && !self.close_notified
+                    && self.flags.tree.edit_checked(widget_id, is_checked) =>
+            {
+                self.sync_context_drawer();
+                self.emit(Record::CheckedChanged {
+                    widget_id,
+                    is_checked,
+                })
+                .map(|()| Task::none())
+            }
+            Message::SliderEdited(widget_id, value)
+                if self.ready
+                    && !self.close_notified
+                    && self.flags.tree.edit_slider(widget_id, value) =>
+            {
+                self.emit(Record::SliderChanged { widget_id, value })
                     .map(|()| Task::none())
+            }
+            Message::PaneResized(widget_id, ratio)
+                if self.ready
+                    && !self.close_notified
+                    && self.flags.tree.resize_panes(widget_id, ratio) =>
+            {
+                self.emit(Record::PaneResized { widget_id, ratio })
+                    .map(|()| Task::none())
+            }
+            Message::RectanglesReady if self.ready && !self.close_notified => {
+                self.publish_rectangles().map(|()| Task::none())
+            }
+            Message::TooltipSurface(owner, popup, action) if self.ready && !self.close_notified => {
+                Ok(self.show_tooltip(owner, popup, action))
+            }
+            Message::TooltipLeave(owner, popup) => Ok(self.leave_tooltip(owner, popup)),
+            Message::TooltipClosed(popup) => {
+                self.note_closed_popup(popup);
+                Ok(Task::none())
+            }
+            Message::SelectionEdited(widget_id, item_id)
+                if self.ready
+                    && !self.close_notified
+                    && self.flags.tree.edit_selection(widget_id, item_id) =>
+            {
+                self.emit(Record::SelectionChanged { widget_id, item_id })
+                    .map(|()| Task::none())
+            }
+            Message::MenuInvoked(widget_id, generation, command_id)
+                if self.ready
+                    && !self.close_notified
+                    && self
+                        .flags
+                        .tree
+                        .can_invoke_menu(widget_id, generation, command_id) =>
+            {
+                self.emit(Record::MenuInvoked {
+                    widget_id,
+                    command_id,
+                })
+                .map(|()| Task::none())
+            }
+            Message::MenuSurface(
+                widget_id,
+                generation,
+                cosmic::surface::Action::ResponsiveMenuBar { limits, size, .. },
+            ) => {
+                self.flags
+                    .tree
+                    .measure_menu(widget_id, generation, limits, size);
+                Ok(Task::none())
+            }
+            Message::ColorEdited(widget_id, generation, input)
+                if self.ready && !self.close_notified =>
+            {
+                let (task, color) = self.flags.tree.edit_picker(widget_id, generation, input);
+                let task = task.map(cosmic::Action::App);
+                if let Some(color) = color {
+                    self.emit(Record::ColorChanged { widget_id, color })
+                        .map(|()| task)
+                } else {
+                    Ok(task)
                 }
-                Message::SliderEdited(widget_id, value)
-                    if self.ready
-                        && !self.close_notified
-                        && self.flags.tree.edit_slider(widget_id, value) =>
-                {
-                    self.emit(Record::SliderChanged { widget_id, value })
-                        .map(|()| Task::none())
-                }
-                Message::Close if !self.close_notified => {
-                    self.close_notified = true;
-                    cosmic_request_stop(self.flags.id);
-                    self.emit(Record::CloseRequested).map(|()| iced::exit())
-                }
-                _ => Ok(Task::none()),
-            };
+            }
+            Message::ToastDismissed(widget_id, toast_id)
+                if self.ready
+                    && !self.close_notified
+                    && self.flags.tree.dismiss_toast(widget_id, toast_id) =>
+            {
+                self.emit(Record::ToastDismissed {
+                    widget_id,
+                    toast_id,
+                })
+                .map(|()| Task::none())
+            }
+            Message::DragStateChanged(widget_id, phase)
+                if self.ready
+                    && !self.close_notified
+                    && self
+                        .flags
+                        .tree
+                        .node(widget_id)
+                        .is_some_and(|node| node.kind == WidgetKind::DndSource) =>
+            {
+                self.emit(Record::DragStateChanged { widget_id, phase })
+                    .map(|()| Task::none())
+            }
+            Message::TextDropped(widget_id, Some(text))
+                if self.ready
+                    && !self.close_notified
+                    && self
+                        .flags
+                        .tree
+                        .node(widget_id)
+                        .is_some_and(|node| node.kind == WidgetKind::DndDestination) =>
+            {
+                self.emit(Record::TextDropped { widget_id, text })
+                    .map(|()| Task::none())
+            }
+            Message::ReorderRequested(widget_id, revision, child_order)
+                if self.ready
+                    && !self.close_notified
+                    && self
+                        .flags
+                        .tree
+                        .can_reorder(widget_id, revision, &child_order) =>
+            {
+                self.emit(Record::ReorderRequested {
+                    widget_id,
+                    child_order,
+                })
+                .map(|()| Task::none())
+            }
+            Message::CalendarNavigate(widget_id, next) if self.ready && !self.close_notified => {
+                self.flags.tree.navigate_calendar(widget_id, next);
+                Ok(Task::none())
+            }
+            Message::CalendarEdited(widget_id, date)
+                if self.ready
+                    && !self.close_notified
+                    && self.flags.tree.edit_calendar_date(widget_id, date) =>
+            {
+                self.emit(Record::CalendarDateChanged { widget_id, date })
+                    .map(|()| Task::none())
+            }
+            Message::Close if !self.close_notified => {
+                self.close_notified = true;
+                cosmic_request_stop(self.flags.id);
+                self.emit(Record::CloseRequested).map(|()| iced::exit())
+            }
+            _ => Ok(Task::none()),
+        };
         result.unwrap_or_else(|status| self.fail(status))
     }
 
     fn view(&self) -> Element<'_, Message> {
         render(&self.flags.tree, self.flags.tree.root.unwrap())
+    }
+
+    fn context_drawer(&self) -> widget::ContextDrawer<'_, Message> {
+        surface_controls::drawer(&self.flags.tree)
     }
 }
 
@@ -545,46 +745,75 @@ fn window_size(tree: &Tree) -> iced::Size {
     )
 }
 
+fn render_ordered_child(tree: &Tree, id: u64) -> Element<'_, Message> {
+    let child = render(tree, id);
+    if tree.node(id).is_some_and(|child| {
+        matches!(
+            child.kind,
+            WidgetKind::TextBox
+                | WidgetKind::ScrollView
+                | WidgetKind::Slider
+                | WidgetKind::VerticalSlider
+                | WidgetKind::Dropdown
+                | WidgetKind::WaylandTooltip
+                | WidgetKind::GroupedDropdown
+                | WidgetKind::MenuBar
+                | WidgetKind::ContextMenu
+                | WidgetKind::ResponsiveMenuBar
+                | WidgetKind::SelectableText
+                | WidgetKind::ImageViewer
+                | WidgetKind::IdContainer
+                | WidgetKind::Popover
+                | WidgetKind::ComboBox
+                | WidgetKind::Autosize
+                | WidgetKind::SegmentedButton
+                | WidgetKind::NavBar
+                | WidgetKind::Cards
+                | WidgetKind::TextEditor
+                | WidgetKind::Toaster
+                | WidgetKind::DndSource
+                | WidgetKind::DndDestination
+                | WidgetKind::ReorderableFlexRow
+                | WidgetKind::ColorPicker
+                | WidgetKind::Lazy
+                | WidgetKind::RcElementWrapper
+        )
+    }) {
+        // An anonymous slot lets Iced reconcile stateful children by name on moves.
+        widget::column([child]).into()
+    } else {
+        child
+    }
+}
+
 fn render(tree: &Tree, id: u64) -> Element<'_, Message> {
     let node = tree.node(id).unwrap();
     match node.kind {
         WidgetKind::Window => render(tree, node.children[0]),
-        WidgetKind::StackPanel => {
-            let children = node.children.iter().map(|&id| {
-                let child = render(tree, id);
-                if tree.node(id).is_some_and(|child| {
-                    matches!(
-                        child.kind,
-                        WidgetKind::TextBox | WidgetKind::ScrollView | WidgetKind::Slider
-                    )
-                }) {
-                    // An anonymous slot lets Iced reconcile stateful children by name on moves.
-                    widget::column([child]).into()
-                } else {
-                    child
-                }
-            });
-            let spacing = node.number(Property::Spacing).unwrap_or_default();
-            let padding = node.number(Property::Padding).unwrap_or_default();
-            if node.horizontal() {
-                widget::row(children)
-                    .padding(padding)
-                    .spacing(spacing)
-                    .into()
-            } else {
-                widget::column(children)
-                    .padding(padding)
-                    .spacing(spacing)
-                    .into()
-            }
+        WidgetKind::MenuBar | WidgetKind::ContextMenu | WidgetKind::ResponsiveMenuBar => {
+            menu_controls::render_menu(tree, id)
         }
-        WidgetKind::TextBlock => {
-            let mut text = widget::text(node.text(Property::Text));
-            if let Some(size) = node.number(Property::FontSize) {
-                text = text.size(size);
-            }
-            text.into()
+        WidgetKind::TableView | WidgetKind::CompactTableView => table_controls::render(id, node),
+        WidgetKind::PaneGrid => measured_layout::panes(tree, id, node),
+        WidgetKind::RectangleTrackingContainer => measured_layout::rectangle(tree, node),
+        WidgetKind::ColorPicker => color_picker_control::render(node, id),
+        WidgetKind::Lazy | WidgetKind::RcElementWrapper => {
+            composition_controls::render(tree, id, node)
         }
+        WidgetKind::ContextDrawer => {
+            unreachable!("context drawers use the dedicated application slot")
+        }
+        WidgetKind::WaylandTooltip => surface_controls::tooltip(tree, id),
+        WidgetKind::DndSource => drag_controls::source(tree, id, node),
+        WidgetKind::DndDestination => drag_controls::destination(tree, node, id),
+        WidgetKind::ReorderableFlexRow => drag_controls::row(tree, id, node),
+        WidgetKind::StackPanel => composition_controls::stack(
+            node,
+            node.children
+                .iter()
+                .map(|&child| render_ordered_child(tree, child)),
+        ),
+        WidgetKind::TextBlock => composition_controls::text(node.text(Property::Text), node),
         WidgetKind::TextBox => widget::text_input(
             node.text(Property::Placeholder),
             node.text(Property::InitialText),
@@ -592,6 +821,28 @@ fn render(tree: &Tree, id: u64) -> Element<'_, Message> {
         .id(iced::widget::Id::new(format!("cosmic-net-textbox-{id}")))
         .on_input(move |text| Message::TextEdited(id, text))
         .into(),
+        WidgetKind::TextEditor => {
+            let content = node
+                .editor_content()
+                .expect("TextEditor has native content");
+            let mut editor = widget::text_editor::text_editor(content)
+                .placeholder(node.text(Property::Placeholder))
+                .on_action(move |action| Message::DocumentAction(id, action));
+            if let Some(width) = node.number(Property::Width) {
+                editor = editor.width(width);
+            }
+            if let Some(height) = node.number(Property::Height) {
+                editor = editor.height(iced::Length::Fixed(height));
+            }
+            if let Some(size) = node.number(Property::FontSize) {
+                editor = editor.size(size);
+            }
+            widget::id_container(
+                editor,
+                iced::widget::Id::new(format!("cosmic-net-editor-{id}")),
+            )
+            .into()
+        }
         WidgetKind::CheckBox => widget::checkbox(node.checked())
             .label(node.text(Property::Text))
             .on_toggle(move |value| Message::CheckedEdited(id, value))
@@ -639,6 +890,178 @@ fn render(tree: &Tree, id: u64) -> Element<'_, Message> {
             }
             bar.into()
         }
+        WidgetKind::VerticalSlider => {
+            let value = node.number(Property::SliderValue).unwrap_or_default();
+            let mut slider = widget::vertical_slider(0.0..=1.0, value, move |value| {
+                Message::SliderEdited(id, value)
+            })
+            .step(0.01_f32);
+            if let Some(width) = node.number(Property::Width) {
+                slider = slider.width(width);
+            }
+            if let Some(height) = node.number(Property::Height) {
+                slider = slider.height(height);
+            }
+            widget::id_container(
+                slider,
+                iced::widget::Id::new(format!("cosmic-net-vertical-slider-{id}")),
+            )
+            .into()
+        }
+        WidgetKind::Space
+        | WidgetKind::Rule
+        | WidgetKind::Container
+        | WidgetKind::AspectRatio
+        | WidgetKind::WrapPanel
+        | WidgetKind::MenuColumn
+        | WidgetKind::Grid
+        | WidgetKind::FlexRow
+        | WidgetKind::LayerContainer
+        | WidgetKind::Responsive
+        | WidgetKind::Autosize
+        | WidgetKind::Cards => layout_controls::render_layout(tree, id, node),
+        WidgetKind::Svg
+        | WidgetKind::CircularProgress
+        | WidgetKind::ImageViewer
+        | WidgetKind::SelectableText
+        | WidgetKind::Tooltip
+        | WidgetKind::Warning
+        | WidgetKind::Canvas => display_controls::render(tree, id, node),
+        WidgetKind::Dropdown => selection_controls::render(node, id),
+        WidgetKind::GroupedDropdown => {
+            let (model, generation) = node.grouped_model().expect("GroupedDropdown has a model");
+            let mut dropdown = widget::dropdown::multi::dropdown(model, move |item_id| {
+                Message::SelectionEdited(id, item_id)
+            });
+            if let Some(width) = node.number(Property::Width) {
+                dropdown = dropdown.width(width);
+            }
+            widget::id_container(
+                dropdown,
+                iced::widget::Id::new(format!("cosmic-net-grouped-dropdown-{id}-{generation}")),
+            )
+            .into()
+        }
+        WidgetKind::ComboBox => selection_controls::render_combo_box(node, id),
+        WidgetKind::RadioGroup => selection_controls::render_radio_group(node, id),
+        WidgetKind::SegmentedButton => selection_controls::render_segmented_button(node, id),
+        WidgetKind::NavBar => selection_controls::render_nav_bar(node, id),
+        WidgetKind::Calendar => calendar_control::render(id, node),
+        WidgetKind::SpinButton => spin_button_control::render(id, node),
+        WidgetKind::Toaster => {
+            let (toast_id, toasts) = node.native_toasts().expect("Toaster has native state");
+            let content = node
+                .children
+                .first()
+                .map_or_else(|| widget::space().into(), |&child| render(tree, child));
+            let toaster = widget::toaster::toaster(toasts, content);
+            widget::id_container(
+                toaster.map(move |message| match message {
+                    Message::NativeToastClose => Message::ToastDismissed(id, toast_id),
+                    other => other,
+                }),
+                iced::widget::Id::new(format!("cosmic-net-toaster-{id}")),
+            )
+            .into()
+        }
+        WidgetKind::Popover => {
+            let mut popup = widget::popover(render(tree, node.children[0]))
+                .modal(node.boolean(Property::IsModal))
+                .id(iced::widget::Id::new(format!("cosmic-net-popover-{id}")))
+                .on_close(Message::CheckedEdited(id, false));
+            if node.checked() {
+                popup = popup.popup(render(tree, node.children[1]));
+            }
+            popup.into()
+        }
+        WidgetKind::MouseArea => {
+            let content = node
+                .children
+                .first()
+                .map_or_else(|| widget::space().into(), |&child| render(tree, child));
+            let mut area = widget::mouse_area(content);
+            if node.enabled() {
+                area = area.on_press(Message::Click(id));
+            }
+            area.into()
+        }
+        WidgetKind::NavBarToggle => widget::nav_bar_toggle()
+            .active(node.checked())
+            .on_toggle(Message::CheckedEdited(id, !node.checked()))
+            .into(),
+        WidgetKind::Dialog => {
+            let mut dialog = widget::dialog().is_overlay(true);
+            let title = node.text(Property::Title);
+            if !title.is_empty() {
+                dialog = dialog.title(title);
+            }
+            let body = node.text(Property::Text);
+            if !body.is_empty() {
+                dialog = dialog.body(body);
+            }
+            if let Some(width) = node.number(Property::Width) {
+                dialog = dialog.width(width);
+            }
+            if let Some(height) = node.number(Property::Height) {
+                dialog = dialog.height(height);
+            }
+            let slots = node.enum16(Property::DialogActions).unwrap_or(0);
+            let mut children = node.children.iter();
+            if slots & 1 != 0 {
+                dialog = dialog
+                    .primary_action(render_ordered_child(tree, *children.next_back().unwrap()));
+            }
+            if slots & 2 != 0 {
+                dialog = dialog
+                    .secondary_action(render_ordered_child(tree, *children.next_back().unwrap()));
+            }
+            children
+                .fold(dialog, |dialog, &child| {
+                    dialog.control(render_ordered_child(tree, child))
+                })
+                .into()
+        }
+        WidgetKind::HeaderBar => node
+            .children
+            .iter()
+            .fold(
+                widget::header_bar().title(node.text(Property::Title)),
+                |bar, &child| bar.end(render_ordered_child(tree, child)),
+            )
+            .view(),
+        WidgetKind::ListColumn => node
+            .children
+            .iter()
+            .fold(
+                widget::list_column::with_capacity(node.children.len()),
+                |list, &child| list.add(render_ordered_child(tree, child)),
+            )
+            .into(),
+        WidgetKind::SettingsSection => {
+            let mut section = widget::settings::section();
+            let title = node.text(Property::Title);
+            if !title.is_empty() {
+                section = section.title(title);
+            }
+            section
+                .extend(
+                    node.children
+                        .iter()
+                        .map(|&child| render_ordered_child(tree, child)),
+                )
+                .into()
+        }
+        WidgetKind::IdContainer => {
+            let content = node
+                .children
+                .first()
+                .map_or_else(|| widget::space().into(), |&child| render(tree, child));
+            widget::id_container(
+                content,
+                iced::widget::Id::new(format!("cosmic-net-container-{id}")),
+            )
+            .into()
+        }
         WidgetKind::Icon => {
             let name = node.text(Property::IconName);
             if name.is_empty() {
@@ -675,14 +1098,7 @@ fn render(tree: &Tree, id: u64) -> Element<'_, Message> {
             }
             image.into()
         }
-        WidgetKind::Button => {
-            let button = widget::button::standard(node.text(Property::Text));
-            if node.enabled() {
-                button.on_press(Message::Click(id)).into()
-            } else {
-                button.into()
-            }
-        }
+        WidgetKind::Button => composition_controls::button(node.text(Property::Text), node, id),
     }
 }
 

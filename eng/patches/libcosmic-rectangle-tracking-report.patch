@@ -1,0 +1,61 @@
+diff --git a/src/widget/rectangle_tracker/mod.rs b/src/widget/rectangle_tracker/mod.rs
+--- a/src/widget/rectangle_tracker/mod.rs
++++ b/src/widget/rectangle_tracker/mod.rs
+@@ -37,6 +37,19 @@
+     subscription::rectangle_tracker_subscription(id)
+ }
+ 
++/// Builds a tracker that reports bounds synchronously from draw to a native observer.
++pub fn rectangle_tracking_container_with_report<'a, Message, I, T>(
++    content: T,
++    id: I,
++    report: impl Fn(I, Rectangle) + 'a,
++) -> RectangleTrackingContainer<'a, Message, crate::Renderer, I>
++where
++    I: Hash + Clone + Send + Sync + Debug + 'a,
++    T: Into<Element<'a, Message, crate::Theme, crate::Renderer>>,
++{
++    RectangleTrackingContainer::with_report(content, id, report)
++}
++
+ #[derive(Clone, Debug)]
+ pub struct RectangleTracker<I> {
+     tx: UnboundedSender<(I, Rectangle)>,
+@@ -67,7 +80,7 @@
+ where
+     Renderer: iced_core::Renderer,
+ {
+-    tx: UnboundedSender<(I, Rectangle)>,
++    report: Box<dyn Fn(I, Rectangle) + 'a>,
+     id: I,
+     container: Container<'a, Message, crate::Theme, Renderer>,
+     ignore_bounds: bool,
+@@ -83,9 +96,18 @@
+     where
+         T: Into<Element<'a, Message, crate::Theme, Renderer>>,
+     {
++        Self::with_report(content, id, move |id, bounds| {
++            let _ = tx.unbounded_send((id, bounds));
++        })
++    }
++
++    fn with_report<T>(content: T, id: I, report: impl Fn(I, Rectangle) + 'a) -> Self
++    where
++        T: Into<Element<'a, Message, crate::Theme, Renderer>>,
++    {
+         RectangleTrackingContainer {
+             id,
+-            tx,
++            report: Box::new(report),
+             container: Container::new(content),
+             ignore_bounds: false,
+         }
+@@ -279,7 +301,7 @@
+         cursor_position: mouse::Cursor,
+         viewport: &Rectangle,
+     ) {
+-        let _ = self.tx.unbounded_send((self.id.clone(), layout.bounds()));
++        (self.report)(self.id.clone(), layout.bounds());
+         self.container.draw(
+             tree,
+             renderer,

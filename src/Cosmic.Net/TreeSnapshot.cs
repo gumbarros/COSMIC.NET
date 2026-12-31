@@ -1,4 +1,5 @@
 using Cosmic.Net.Controls;
+using Cosmic.Net.Controls.Abstractions;
 using Cosmic.Net.Protocol;
 
 namespace Cosmic.Net;
@@ -22,12 +23,46 @@ internal sealed class TreeSnapshot
             throw new InvalidOperationException("The widget tree exceeds 10,000 nodes.");
         var children = control.ChildrenInOrder.ToArray();
         nodes.Add(control.NodeId, new Node(control, control.Parent?.NodeId,
-            children.Select(child => child.NodeId).ToArray(), new(control.Properties)));
+            [.. children.Select(child => child.NodeId)], new(control.Properties)));
         foreach (var child in children)
             Capture(child);
     }
 
     internal Control? Find(ulong id) => nodes.TryGetValue(id, out var node) ? node.Control : null;
+
+    internal bool HasCurrentChildOrder(ReorderableFlexRow row) =>
+        nodes.TryGetValue(row.NodeId, out var node)
+        && node.Children.SequenceEqual(row.Children.Select(child => child.NodeId));
+
+    internal bool AcceptToastDismissal(ulong id, ulong toastId, TreeSnapshot? pending)
+    {
+        if (!nodes[id].Properties.TryGetValue(PropertyId.ToastState, out var value)
+            || value is not ToastValue toast || toast.Id != toastId)
+            return false;
+
+        AcceptValueChange(id, PropertyId.ToastState, new ToastValue(0, ""), pending);
+        return true;
+    }
+
+    internal bool AcceptSelectionChange(ulong id, ulong itemId, TreeSnapshot? pending)
+    {
+        if (!nodes[id].Properties.TryGetValue(PropertyId.SelectionState, out var value)
+            || value is not SelectionValue selection || !selection.Contains(itemId))
+            return false;
+
+        AcceptValueChange(id, PropertyId.SelectionState, selection.WithSelectedId(itemId), pending);
+        return true;
+    }
+
+    internal bool AcceptTableSelectionChange(ulong id, ulong rowId, TreeSnapshot? pending)
+    {
+        if (!nodes[id].Properties.TryGetValue(PropertyId.TableState, out var value)
+            || value is not TableValue state || !state.ContainsRow(rowId))
+            return false;
+
+        AcceptValueChange(id, PropertyId.TableState, state.WithSelectedId(rowId), pending);
+        return true;
+    }
 
     internal void AcceptValueChange(ulong id, PropertyId property, ProtocolValue confirmed, TreeSnapshot? pending)
     {

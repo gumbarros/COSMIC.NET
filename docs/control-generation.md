@@ -1,6 +1,6 @@
 # Control inventory and batch migration
 
-Cosmic.Net migrates related libcosmic controls in families. The [reviewed manifest](../contracts/control-manifest.json) records the upstream constructors, property shapes and stable wire IDs. The generator emits C# controls and widget and property declarations for both codecs.
+Cosmic.Net migrates related libcosmic controls in families. The [reviewed manifest](../contracts/control-manifest.json) records reviewed upstream constructors and stable wire IDs. The generator emits widget and property declarations for the C# and Rust codecs.
 
 ```sh
 python3 tools/generate_controls.py
@@ -38,9 +38,11 @@ python3 tools/control_inventory.py --profile bridge-wayland --target "$target" -
 
 | Build profile | Target | Canonical controls | Type export paths | Free constructor paths | Unresolved exports or opaque factories |
 | --- | --- | ---: | ---: | ---: | ---: |
-| `bridge-wayland` | `x86_64-unknown-linux-gnu` | 66 | 127 | 175 | 0 |
+| `bridge-wayland` | `x86_64-unknown-linux-gnu` | 66 | 127 | 176 | 0 |
 
 The count covers widget types and types that convert into an Iced `Element`, reached through public type exports and free constructors. The tool reviews erased factories and composite builders whose types do not expose a direct widget conversion. Button builder variants map to Button and the named icon builder maps to Icon. The scope excludes support types, layout helpers and controls that only appear as return values of associated methods. The earlier count of 181 covered direct symbols including modules and functions.
+
+The inventory reports managed coverage by matching the manifest's reviewed constructor paths and explicit canonical type mappings. These mappings account for the associated wrapping methods and MenuColumn. See the [coverage report](control-coverage.md) for the current totals and open families.
 
 The JSON records canonical paths, public aliases, free constructors, the resolved package features and the pinned revisions. Cargo resolves a single supported bridge profile today, with `wayland` and `tokio` explicitly enabled on libcosmic. Use separate metadata and rustdoc outputs with a different profile name when evaluating another feature set. Review changes to canonical paths, constructors, availability and review exceptions when updating the pin.
 
@@ -62,11 +64,13 @@ Use the groups to choose adapter batches after reviewing the relevant controls. 
 
 On Pop!_OS 26.04 LTS x86-64 and Python 3.14.4, `PYTHONDONTWRITEBYTECODE=1 python3 tools/test_control_inventory.py` passed. The Wayland extraction command above passed against the cached nightly rustdoc files. Repeating normalization with `PYTHONHASHSEED=1` and `PYTHONHASHSEED=2` produced byte-identical JSON. This tooling change has no ABI, wire format or GUI behavior impact.
 
-## Where a C# source generator fits
+## Maintaining control classes
 
-An incremental Roslyn source generator fits the **managed output**. It can read a reviewed manifest through `AdditionalFiles`, emit repetitive C# controls in the library compilation, and point diagnostics at invalid manifest entries. This is most useful when IDE diagnostics and avoiding checked-in generated C# justify the analyzer maintenance.
+Maintain C# control classes directly in `src/Cosmic.Net/Controls/`. The controls first introduced through shared templates now have individual source files. Preserve public behavior when moving or editing a class, and add coverage for behavioral changes.
 
-The project uses an explicit repository tool that reads the manifest and emits the cross-language outputs deterministically. One invocation can build the managed and Rust outputs, compare generation results in CI, and make protocol changes inspectable before compilation. If Roslyn is adopted, give it sole ownership of the C# files it emits. Keep upstream extraction, Cargo execution, Rust generation and fixture authoring outside the compiler. The fixture tool currently encodes the reviewed wire contract independently.
+Keep stable widget and property IDs in the manifest's `widgets` and `properties` maps. The `upstream_constructors` map records reviewed constructor paths for the inventory's `--check-manifest` check. When adding support for an upstream widget, document its constructor in the [control catalog](controls.md) and verify it against the pinned inventory.
+
+Regenerate protocol declarations after editing the ID maps, then check the generated files and run the codec tests. See [ADR 008](adr/008-managed-control-source.md) for the source ownership decision.
 
 ## Pilot batch
 
@@ -75,7 +79,7 @@ The pilot integrates **CheckBox, Toggler and vertical ScrollView**. CheckBox and
 
 ## Static display and scalar input
 
-The display shape generates the public leaves from reusable string, dimension and fraction property descriptions. The value-input shape adds a typed callback. The Rust adapters use native constructors for linear determinate progress, XDG icons, local raster images and horizontal Slider. Slider reuses the managed reconciliation of an edited value against a pending write. See [ADR 007](adr/007-display-and-slider.md) and the [validation results](controls.md#display-controls-and-slider).
+The display controls expose string, dimension and fraction properties. Slider adds a typed callback. The Rust adapters use native constructors for linear determinate progress, XDG icons, local raster images and horizontal Slider. Slider reuses the managed reconciliation of an edited value against a pending write. See [ADR 007](adr/007-display-and-slider.md) and the [validation results](controls.md#display-controls-and-slider).
 
 ## Interactive families
 

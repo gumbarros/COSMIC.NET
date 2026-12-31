@@ -34,8 +34,8 @@ The API is used by [Counter](../samples/Counter/Program.cs) and [TextInput](../s
 
 - `CosmicApp.Run(Window window)`: blocks and raises a managed error on failure; one run per process.
 - `CosmicApp.Current.Dispatcher`: `CheckAccess()`, `VerifyAccess()`, `Post(Action)`, and `InvokeAsync(Action, CancellationToken)`.
-- `Control`: internal identity, `IsAttached`, property state, thread affinity, and invalidation.
-- `Window`: `Id`, `Title`, `Width`/`Height`, one `Content` control, and `Opened`, `CloseRequested`, and `Closed` events. `RequestStop()` asks the loop to stop.
+- `Cosmic.Net.Controls.Abstractions.Control` is the base type and provides internal identity, `IsAttached`, property state, thread affinity, and invalidation.
+- `Window`: `Id`, `Title`, `Width`/`Height`, one `Content` control, an optional `ContextDrawer` slot, and `Opened`, `CloseRequested`, and `Closed` events. `RequestStop()` asks the loop to stop.
 - `StackPanel`: ordered `Children`, `Orientation`, `Spacing`, and uniform `Padding`.
 - `TextBlock`: `Text` and `FontSize`.
 - `Button`: `Text`, `IsEnabled`, and nullable `OnClick`.

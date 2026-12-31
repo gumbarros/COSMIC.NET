@@ -3,39 +3,93 @@
   "iced_revision": "0fd022eb8c086ca9c6a0312adb2e0597977beb25",
   "widgets": {
     "Window": 1, "StackPanel": 2, "TextBlock": 3, "Button": 4, "TextBox": 5,
-    "CheckBox": 6, "Toggler": 7, "ScrollView": 8, "ProgressBar": 9, "Icon": 10, "Image": 11, "Slider": 12
+    "CheckBox": 6, "Toggler": 7, "ScrollView": 8, "ProgressBar": 9, "Icon": 10, "Image": 11, "Slider": 12,
+    "Space": 13, "Rule": 14, "Container": 15, "AspectRatio": 16, "WrapPanel": 17, "VerticalSlider": 18,
+    "Svg": 19, "CircularProgress": 20, "ImageViewer": 21, "SelectableText": 22, "Tooltip": 23, "Dropdown": 25,
+    "ListColumn": 26, "SettingsSection": 27, "IdContainer": 28, "Grid": 29, "FlexRow": 30, "Warning": 31,
+    "Canvas": 32, "RadioGroup": 33, "ComboBox": 34, "LayerContainer": 35, "Responsive": 36, "Autosize": 37,
+    "Popover": 39, "MouseArea": 40, "NavBarToggle": 41, "Calendar": 42, "SegmentedButton": 43, "NavBar": 44, "Cards": 45, "Dialog": 48, "HeaderBar": 49, "SpinButton": 50, "GroupedDropdown": 51, "MenuBar": 52, "ContextMenu": 53, "MenuColumn": 55, "TextEditor": 56, "Toaster": 61, "ColorPicker": 62, "Lazy": 63, "RcElementWrapper": 69,
+    "ResponsiveMenuBar": 54, "TableView": 57, "CompactTableView": 58, "WaylandTooltip": 59, "ContextDrawer": 60,
+    "PaneGrid": 64, "RectangleTrackingContainer": 65,
+    "DndSource": 66, "DndDestination": 67, "ReorderableFlexRow": 68
   },
   "properties": {
     "Title": 1, "Width": 2, "Height": 3, "Text": 4, "IsEnabled": 5, "Spacing": 6,
     "Padding": 7, "Orientation": 8, "FontSize": 9, "InitialText": 10, "Placeholder": 11,
-    "IsChecked": 12, "Progress": 13, "IconName": 14, "ImageSource": 15, "SliderValue": 16
+    "IsChecked": 12, "Progress": 13, "IconName": 14, "ImageSource": 15, "SliderValue": 16, "AspectRatio": 17,
+    "SelectionState": 18, "GridColumns": 19, "Drawing": 20, "ThemeLayer": 21, "Breakpoint": 22,
+    "MaxWidth": 23, "MaxHeight": 24, "CalendarDate": 25,
+    "ShowMoreText": 26, "ShowLessText": 27, "ClearAllText": 28, "IsModal": 29, "DialogActions": 30,
+    "SelectionGroups": 31, "MenuItems": 32, "EditorText": 33, "TableState": 34, "ToastState": 35, "Color": 36,
+    "PaneRatio": 38, "DragText": 46
   },
-  "controls": [
-    {"name": "CheckBox", "upstream": "cosmic::widget::checkbox", "shape": "toggle"},
-    {"name": "Toggler", "upstream": "cosmic::widget::toggler", "shape": "toggle"},
-    {"name": "ScrollView", "upstream": "cosmic::widget::scrollable", "shape": "vertical_scroll"},
-    {"name": "ProgressBar", "upstream": "cosmic::widget::progress_bar::determinate_linear", "shape": "display",
-     "properties": [
-       {"name": "Value", "wire": "Progress", "type": "fraction"},
-       {"name": "Width", "wire": "Width", "type": "dimension"},
-       {"name": "Height", "wire": "Height", "type": "dimension"}
-     ]},
-    {"name": "Icon", "upstream": "cosmic::widget::icon::from_name", "shape": "display",
-     "properties": [
-       {"name": "Name", "wire": "IconName", "type": "string"},
-       {"name": "Width", "wire": "Width", "type": "dimension"},
-       {"name": "Height", "wire": "Height", "type": "dimension"}
-     ]},
-    {"name": "Slider", "upstream": "cosmic::widget::slider", "shape": "value_input",
-     "properties": [
-       {"name": "Value", "wire": "SliderValue", "type": "fraction"},
-       {"name": "Width", "wire": "Width", "type": "dimension"}
-     ]},
-    {"name": "Image", "upstream": "cosmic::widget::image", "shape": "display",
-     "properties": [
-       {"name": "Source", "wire": "ImageSource", "type": "string"},
-       {"name": "Width", "wire": "Width", "type": "dimension"},
-       {"name": "Height", "wire": "Height", "type": "dimension"}
-     ]}
-  ]
+  "upstream_constructors": {
+    "CheckBox": "cosmic::widget::checkbox",
+    "Toggler": "cosmic::widget::toggler",
+    "ScrollView": "cosmic::widget::scrollable",
+    "ProgressBar": "cosmic::widget::progress_bar::determinate_linear",
+    "Icon": "cosmic::widget::icon::from_name",
+    "Slider": "cosmic::widget::slider",
+    "Image": "cosmic::widget::image",
+    "Space": "cosmic::widget::space",
+    "VerticalSlider": "cosmic::widget::vertical_slider",
+    "Svg": "cosmic::widget::svg",
+    "CircularProgress": "cosmic::widget::progress_bar::determinate_circular",
+    "ImageViewer": "cosmic::widget::image::viewer",
+    "SelectableText": "cosmic::widget::selectable_text",
+    "StackPanel": "cosmic::widget::column",
+    "MenuBar": "cosmic::widget::menu::bar",
+    "ContextMenu": "cosmic::widget::context_menu",
+    "ResponsiveMenuBar": "cosmic::widget::responsive_menu_bar",
+    "TextBlock": "cosmic::widget::text",
+    "Button": "cosmic::widget::button::standard",
+    "TextBox": "cosmic::widget::text_input",
+    "Rule": "cosmic::widget::divider::horizontal::default",
+    "Container": "cosmic::widget::container",
+    "AspectRatio": "cosmic::widget::aspect_ratio::aspect_ratio_container",
+    "Tooltip": "cosmic::widget::tooltip",
+    "Dropdown": "cosmic::widget::dropdown",
+    "ListColumn": "cosmic::widget::list_column",
+    "SettingsSection": "cosmic::widget::settings::section",
+    "IdContainer": "cosmic::widget::id_container",
+    "Grid": "cosmic::widget::grid::grid",
+    "FlexRow": "cosmic::widget::flex_row",
+    "Warning": "cosmic::widget::warning",
+    "Canvas": "cosmic::widget::canvas",
+    "RadioGroup": "cosmic::widget::radio",
+    "ComboBox": "cosmic::widget::combo_box",
+    "LayerContainer": "cosmic::widget::layer_container",
+    "Responsive": "cosmic::widget::responsive",
+    "Autosize": "cosmic::widget::autosize::autosize",
+    "Popover": "cosmic::widget::popover",
+    "MouseArea": "cosmic::widget::mouse_area",
+    "NavBarToggle": "cosmic::widget::nav_bar_toggle",
+    "Calendar": "cosmic::widget::calendar",
+    "SegmentedButton": "cosmic::widget::segmented_button::horizontal",
+    "NavBar": "cosmic::widget::nav_bar",
+    "Cards": "cosmic::widget::cards",
+    "Dialog": "cosmic::widget::dialog",
+    "HeaderBar": "cosmic::widget::header_bar",
+    "SpinButton": "cosmic::widget::spin_button",
+    "GroupedDropdown": "cosmic::widget::dropdown::multi::dropdown",
+    "TextEditor": "cosmic::widget::text_editor::text_editor",
+    "TableView": "cosmic::widget::table::table",
+    "CompactTableView": "cosmic::widget::table::compact_table",
+    "Toaster": "cosmic::widget::toaster",
+    "ContextDrawer": "cosmic::widget::context_drawer",
+    "PaneGrid": "cosmic::widget::pane_grid",
+    "RectangleTrackingContainer": "cosmic::widget::rectangle_tracking_container",
+    "DndSource": "cosmic::widget::dnd_source",
+    "DndDestination": "cosmic::widget::dnd_destination",
+    "ReorderableFlexRow": "cosmic::widget::reorderable_flex_row"
+  },
+  "upstream_types": {
+    "StackPanel": ["iced_widget::row::Row"],
+    "WrapPanel": ["iced_widget::row::Wrapping", "iced_widget::column::Wrapping"],
+    "MenuColumn": ["cosmic::widget::menu::menu_column::MenuColumn"],
+    "ColorPicker": ["cosmic::widget::color_picker::ColorPicker"],
+    "Lazy": ["iced_widget::lazy::Lazy"],
+    "RcElementWrapper": ["cosmic::widget::wrapper::RcElementWrapper"],
+    "WaylandTooltip": ["cosmic::widget::wayland::tooltip::widget::Tooltip"]
+  }
 }
