@@ -1,6 +1,6 @@
 # COSMIC.NET
 
-> **Status: established development project.** Counter, TextInput, the transactional tree, basic controls, and the dispatcher run through the native libcosmic bridge on COSMIC/Wayland. See the [roadmap](docs/roadmap.md) for current work.
+> **Status: established development project.** See the [roadmap](docs/roadmap.md) for current work.
 
 .NET desktop framework for applications using real libcosmic controls. Idiomatic public C# API, with rendering and the event loop in Rust. No WebView, HTML, or visual reimplementation of controls.
 
