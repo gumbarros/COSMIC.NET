@@ -15,10 +15,29 @@ public sealed class RectangleTrackingContainer : Control
     internal override WidgetKind Kind => WidgetKind.RectangleTrackingContainer;
     internal override IEnumerable<Control> ChildrenInOrder => content is null ? [] : [content];
 
-    public Control? Content { get => content; set => SetContent(ref content, value); }
-    public float? Width { get => Number(PropertyId.Width); set => SetNumber(PropertyId.Width, value, 32768, false); }
-    public float? Height { get => Number(PropertyId.Height); set => SetNumber(PropertyId.Height, value, 32768, false); }
-    public float Padding { get => Number(PropertyId.Padding) ?? 0; set => SetNumber(PropertyId.Padding, value, 4096, true); }
+    public Control? Content
+    {
+        get => content;
+        set => SetContent(ref content, value);
+    }
+
+    public float? Width
+    {
+        get => Number(PropertyId.Width);
+        set => SetNumber(PropertyId.Width, value, 32768, false);
+    }
+
+    public float? Height
+    {
+        get => Number(PropertyId.Height);
+        set => SetNumber(PropertyId.Height, value, 32768, false);
+    }
+
+    public float Padding
+    {
+        get => Number(PropertyId.Padding) ?? 0;
+        set => SetNumber(PropertyId.Padding, value, 4096, true);
+    }
 
     /// <summary>The last reported bounds for the current attachment, when available.</summary>
     public ControlBounds? Bounds { get; private set; }
@@ -26,7 +45,11 @@ public sealed class RectangleTrackingContainer : Control
     public Action<ControlBounds>? OnBoundsChanged
     {
         get => onBoundsChanged;
-        set { VerifyAccess(); onBoundsChanged = value; }
+        set
+        {
+            VerifyAccess();
+            onBoundsChanged = value;
+        }
     }
 
     internal void ApplyBounds(ControlBounds bounds)

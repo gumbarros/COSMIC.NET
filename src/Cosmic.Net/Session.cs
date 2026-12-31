@@ -34,11 +34,15 @@ internal sealed class Session
     }
 
     internal Dispatcher Dispatcher { get; }
-    internal ulong AllocateId() => checked(++highestId);
+
+    internal ulong AllocateId()
+    {
+        return checked(++highestId);
+    }
 
     internal void RequestStop()
     {
-        int result = Native.RequestStop(handle);
+        var result = Native.RequestStop(handle);
         if (result is not (0 or InvalidState))
             Check(result, "request_stop");
     }
@@ -56,13 +60,15 @@ internal sealed class Session
         {
             var idBuffer = new UTF8Encoding(false, true).GetBytes(window.Id);
             fixed (byte* id = idBuffer)
+            {
                 Check(Native.Create(id, (nuint)idBuffer.Length, &Callback,
                     GCHandle.ToIntPtr(reference), out handle), "create");
+            }
 
             window.Attach(this);
             Flush();
             SynchronizationContext.SetSynchronizationContext(new Dispatcher.Context(Dispatcher));
-            int result = Native.Run(handle);
+            var result = Native.Run(handle);
             failure?.Throw();
             Check(result, "run");
             if (!ready || !closed)
@@ -89,21 +95,23 @@ internal sealed class Session
         if (records.Count == 0)
             return;
         var sequence = checked(batchSequence + 1);
-        var buffer = ProtocolCodec.Encode(new ProtocolFrame(FrameKind.Batch, sequence, revision, records));
+        var buffer = ProtocolCodec.Encode(new BatchFrame(sequence, revision, records));
         fixed (byte* data = buffer)
+        {
             Check(Native.Submit(handle, data, (nuint)buffer.Length), "submit");
+        }
+
         batchSequence = sequence;
         pending = next;
         foreach (var record in records)
-        {
             if (record is SetRecord
                 {
                     Property: PropertyId.IsChecked or PropertyId.SliderValue or PropertyId.SelectionState
-                    or PropertyId.CalendarDate or PropertyId.EditorText or PropertyId.ToastState or PropertyId.TableState
+                    or PropertyId.CalendarDate or PropertyId.EditorText or PropertyId.ToastState
+                    or PropertyId.TableState
                     or PropertyId.Color
                 } write)
                 pendingValueWrites.Add((write.Id, write.Property));
-        }
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
@@ -126,13 +134,13 @@ internal sealed class Session
         }
     }
 
-    private void OnEvent(ProtocolFrame frame)
+    private void OnEvent(ProtocolFrame decoded)
     {
         Dispatcher.VerifyAccess();
-        if (closed || frame.Kind != FrameKind.Event || frame.Sequence != checked(eventSequence + 1))
+        if (closed || decoded is not EventFrame frame || frame.Sequence != checked(eventSequence + 1))
             throw new InvalidOperationException("Unexpected event sequence.");
         eventSequence = frame.Sequence;
-        if (frame.Records[0] is AckRecord ack)
+        if (frame.Event is AckRecord ack)
         {
             if (pending is null || ack.BatchSequence != batchSequence || frame.Revision != checked(revision + 1))
                 throw new InvalidOperationException("ACK does not match the submitted batch.");
@@ -145,7 +153,7 @@ internal sealed class Session
         {
             if (frame.Revision != revision)
                 throw new InvalidOperationException("Event revision does not match the acknowledged tree.");
-            switch (frame.Records[0])
+            switch (frame.Event)
             {
                 case ReadyRecord when !ready && acknowledged is not null:
                     ready = true;
@@ -156,7 +164,6 @@ internal sealed class Session
                     break;
                 case ClickRecord click when ready && !closing:
                     if (acknowledged?.Find(click.WidgetId) is { } clicked && clicked.NodeId == click.WidgetId)
-                    {
                         switch (clicked)
                         {
                             case Button { IsEnabled: true } button: button.Click(); break;
@@ -164,7 +171,6 @@ internal sealed class Session
                             case MouseArea { IsEnabled: true } area: area.Click(); break;
                             case Cards { IsExpanded: true, Children.Count: >= 2 } cards: cards.ClearRequested(); break;
                         }
-                    }
 
                     break;
                 case TextChangedRecord edit when ready && !closing:
@@ -174,7 +180,7 @@ internal sealed class Session
                 case EditorTextChangedRecord edit when ready && !closing:
                     if (acknowledged?.Find(edit.WidgetId) is TextEditor editor && editor.NodeId == edit.WidgetId)
                     {
-                        AcceptValueChange(edit.WidgetId, PropertyId.EditorText, new StringValue(edit.Text));
+                        AcceptValueChange(edit.WidgetId, PropertyId.EditorText, edit.Text);
                         editor.ApplyEdit(edit.Text);
                     }
 
@@ -185,9 +191,11 @@ internal sealed class Session
                         AcceptValueChange(change.WidgetId, PropertyId.Color, new RgbColorValue(change.Color));
                         picker.ApplyColorChange(change.Color);
                     }
+
                     break;
                 case ToastDismissedRecord dismissal when ready && !closing:
-                    if (acknowledged?.Find(dismissal.WidgetId) is Toaster toaster && toaster.NodeId == dismissal.WidgetId
+                    if (acknowledged?.Find(dismissal.WidgetId) is Toaster toaster &&
+                        toaster.NodeId == dismissal.WidgetId
                         && acknowledged.AcceptToastDismissal(dismissal.WidgetId, dismissal.ToastId,
                             pendingValueWrites.Contains((dismissal.WidgetId, PropertyId.ToastState)) ? null : pending))
                         toaster.ApplyDismissed(dismissal.ToastId);
@@ -197,7 +205,8 @@ internal sealed class Session
                         source.NotifyDrag(drag.Phase);
                     break;
                 case TextDroppedRecord drop when ready && !closing:
-                    if (acknowledged?.Find(drop.WidgetId) is DndDestination destination && destination.NodeId == drop.WidgetId)
+                    if (acknowledged?.Find(drop.WidgetId) is DndDestination destination &&
+                        destination.NodeId == drop.WidgetId)
                         destination.NotifyDrop(drop.Text);
                     break;
                 case ReorderRequestedRecord reorder when ready && !closing:
@@ -207,19 +216,19 @@ internal sealed class Session
                         row.NotifyReorder(reorder.ChildOrder);
                     break;
                 case CheckedChangedRecord change when ready && !closing:
-                    if (acknowledged?.Find(change.WidgetId) is Control control
+                    if (acknowledged?.Find(change.WidgetId) is { } control
                         && control.NodeId == change.WidgetId && control is ICheckable checkable)
                     {
-                        AcceptValueChange(change.WidgetId, PropertyId.IsChecked, new BoolValue(change.IsChecked));
+                        AcceptValueChange(change.WidgetId, PropertyId.IsChecked, change.IsChecked);
                         checkable.ApplyCheckedChange(change.IsChecked);
                     }
 
                     break;
                 case SliderChangedRecord change when ready && !closing:
-                    if (acknowledged?.Find(change.WidgetId) is Control slider && slider.NodeId == change.WidgetId
-                                                                              && slider is ISliderValue sliderValue)
+                    if (acknowledged?.Find(change.WidgetId) is { } slider && slider.NodeId == change.WidgetId
+                                                                          && slider is ISliderValue sliderValue)
                     {
-                        AcceptValueChange(change.WidgetId, PropertyId.SliderValue, new Float32Value(change.Value));
+                        AcceptValueChange(change.WidgetId, PropertyId.SliderValue, change.Value);
                         sliderValue.ApplyValueChange(change.Value);
                     }
 
@@ -227,9 +236,10 @@ internal sealed class Session
                 case PaneResizedRecord change when ready && !closing:
                     if (acknowledged?.Find(change.WidgetId) is PaneGrid paneGrid && paneGrid.NodeId == change.WidgetId)
                     {
-                        AcceptValueChange(change.WidgetId, PropertyId.PaneRatio, new Float32Value(change.Ratio));
+                        AcceptValueChange(change.WidgetId, PropertyId.PaneRatio, change.Ratio);
                         paneGrid.ApplyResize(change.Ratio);
                     }
+
                     break;
                 case RectangleChangedRecord change when ready && !closing:
                     if (acknowledged?.Find(change.WidgetId) is RectangleTrackingContainer tracker
@@ -247,9 +257,11 @@ internal sealed class Session
                             pendingValueWrites.Contains((change.WidgetId, PropertyId.SelectionState)) ? null : pending))
                         selector.ApplySelectionChange(change.ItemId);
                     else if (acknowledged?.Find(change.WidgetId) is TableControl table &&
-                        table.NodeId == change.WidgetId
-                        && acknowledged.AcceptTableSelectionChange(change.WidgetId, change.ItemId,
-                            pendingValueWrites.Contains((change.WidgetId, PropertyId.TableState)) ? null : pending))
+                             table.NodeId == change.WidgetId
+                             && acknowledged.AcceptTableSelectionChange(change.WidgetId, change.ItemId,
+                                 pendingValueWrites.Contains((change.WidgetId, PropertyId.TableState))
+                                     ? null
+                                     : pending))
                         table.ApplySelectionChange(change.ItemId);
                     break;
                 case CalendarDateChangedRecord change when ready && !closing:
@@ -292,9 +304,11 @@ internal sealed class Session
             Flush();
     }
 
-    private void AcceptValueChange(ulong id, PropertyId property, ProtocolValue value) =>
+    private void AcceptValueChange(ulong id, PropertyId property, ProtocolValue value)
+    {
         acknowledged!.AcceptValueChange(id, property, value,
             pendingValueWrites.Contains((id, property)) ? null : pending);
+    }
 
     private static void Check(int result, string operation)
     {

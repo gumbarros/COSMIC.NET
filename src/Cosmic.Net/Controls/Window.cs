@@ -61,7 +61,18 @@ public sealed class Window : Control
     public event EventHandler? CloseRequested;
     public event EventHandler? Closed;
 
-    internal void NotifyOpened() => Opened?.Invoke(this, EventArgs.Empty);
-    internal void NotifyCloseRequested() => CloseRequested?.Invoke(this, EventArgs.Empty);
-    internal void NotifyClosed() => Closed?.Invoke(this, EventArgs.Empty);
+    internal void NotifyOpened()
+    {
+        Opened?.Invoke(this, EventArgs.Empty);
+    }
+
+    internal void NotifyCloseRequested()
+    {
+        CloseRequested?.Invoke(this, EventArgs.Empty);
+    }
+
+    internal void NotifyClosed()
+    {
+        Closed?.Invoke(this, EventArgs.Empty);
+    }
 }

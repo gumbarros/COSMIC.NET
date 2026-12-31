@@ -13,10 +13,14 @@ public abstract class SelectionControl : Control
     private IReadOnlyList<SelectionOption> items = [];
     private Action<ulong>? onSelectionChanged;
 
-    internal SelectionControl() { }
+    internal SelectionControl()
+    {
+    }
 
     private SelectionValue Selection => Properties.TryGetValue(PropertyId.SelectionState, out var value)
-        && value is SelectionValue selection ? selection : Empty;
+                                        && value is SelectionValue selection
+        ? selection
+        : Empty;
 
     public IReadOnlyList<SelectionOption> Items => items;
 
@@ -34,12 +38,13 @@ public abstract class SelectionControl : Control
         {
             throw new ArgumentException(error.Message, nameof(options), error);
         }
+
         ReplaceItems(next);
     }
 
     private protected void ReplaceItems(SelectionValue next)
     {
-        ulong selectedId = Selection.SelectedId;
+        var selectedId = Selection.SelectedId;
         if (next.Contains(selectedId))
             next = next.WithSelectedId(selectedId);
         Set(PropertyId.SelectionState, next);
@@ -72,13 +77,21 @@ public abstract class SelectionControl : Control
         }
     }
 
-    public float? Width { get => Number(PropertyId.Width); set => SetNumber(PropertyId.Width, value, 32768, false); }
+    public float? Width
+    {
+        get => Number(PropertyId.Width);
+        set => SetNumber(PropertyId.Width, value, 32768, false);
+    }
 
     /// <summary>Called after the user selects a different option.</summary>
     public Action<ulong>? OnSelectionChanged
     {
         get => onSelectionChanged;
-        set { VerifyAccess(); onSelectionChanged = value; }
+        set
+        {
+            VerifyAccess();
+            onSelectionChanged = value;
+        }
     }
 
     internal void ApplySelectionChange(ulong itemId)
@@ -96,7 +109,11 @@ public sealed class Dropdown : SelectionControl
 {
     internal override WidgetKind Kind => WidgetKind.Dropdown;
 
-    public string Placeholder { get => SelectionPlaceholder; set => SelectionPlaceholder = value; }
+    public string Placeholder
+    {
+        get => SelectionPlaceholder;
+        set => SelectionPlaceholder = value;
+    }
 }
 
 /// <summary>A native searchable single-selection list.</summary>
@@ -104,7 +121,11 @@ public sealed class ComboBox : SelectionControl
 {
     internal override WidgetKind Kind => WidgetKind.ComboBox;
 
-    public string Placeholder { get => SelectionPlaceholder; set => SelectionPlaceholder = value; }
+    public string Placeholder
+    {
+        get => SelectionPlaceholder;
+        set => SelectionPlaceholder = value;
+    }
 }
 
 /// <summary>A vertical group of native radio buttons with a shared selection.</summary>
@@ -126,13 +147,14 @@ public sealed class SegmentedButton : SelectionControl
 
     public Orientation Orientation
     {
-        get => Properties.TryGetValue(PropertyId.Orientation, out var value) && value is Enum16Value orientation
-            ? (Orientation)orientation.Value : Orientation.Horizontal;
+        get => Properties.TryGetValue(PropertyId.Orientation, out var value) && value is ushort orientation
+            ? (Orientation)orientation
+            : Orientation.Horizontal;
         set
         {
             if (value is not (Orientation.Horizontal or Orientation.Vertical))
                 throw new ArgumentOutOfRangeException(nameof(value));
-            Set(PropertyId.Orientation, new Enum16Value((ushort)value));
+            Set(PropertyId.Orientation, (ushort)value);
         }
     }
 }

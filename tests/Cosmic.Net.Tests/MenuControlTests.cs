@@ -1,12 +1,13 @@
-using Cosmic.Net;
 using Cosmic.Net.Controls;
 using Cosmic.Net.Protocol;
+
+namespace Cosmic.Net.Tests;
 
 internal static class MenuControlTests
 {
     internal static void Run()
     {
-        foreach (MenuControl menu in new MenuControl[]
+        foreach (var menu in new MenuControl[]
                  {
                      new MenuBar(), new ResponsiveMenuBar(), new ContextMenu { Content = new Button("Anchor") }
                  })
@@ -14,7 +15,7 @@ internal static class MenuControlTests
             MenuItem[] items =
             [
                 MenuItem.Folder(1, 0, "File"),
-                MenuItem.Command(2, 1, "Open", enabled: false),
+                MenuItem.Command(2, 1, "Open", false),
                 MenuItem.Command(3, 1, "Open")
             ];
             menu.SetItems(items);
@@ -36,11 +37,10 @@ internal static class MenuControlTests
             menu.InvokeCommand(3);
             Check(invoked.SequenceEqual([3UL]), "removed commands are suppressed while a replacement is pending");
             Check(TreeSnapshot.Capture(window).Diff(acknowledged, window.NodeId).Single() is
-                SetRecord { Property: PropertyId.MenuItems, Value: MenuValue { Items: [_, { Id: 4 }] } },
+                    SetRecord { Property: PropertyId.MenuItems, Value: MenuValue { Items: [_, { Id: 4 }] } },
                 "replacing items patches the existing menu in place");
 
             if (menu is MenuBar or ResponsiveMenuBar)
-            {
                 try
                 {
                     menu.SetItems([MenuItem.Command(5, 0, "Invalid root")]);
@@ -50,7 +50,7 @@ internal static class MenuControlTests
                 {
                     Check(menu.Items is [_, { Id: 4 }], "invalid menu replacement preserves items");
                 }
-            }
+
             window.Detach();
         }
     }

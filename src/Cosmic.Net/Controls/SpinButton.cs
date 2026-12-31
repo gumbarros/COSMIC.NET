@@ -17,20 +17,25 @@ public sealed class SpinButton : Control, ISliderValue
 
     public Orientation Orientation
     {
-        get => Properties.TryGetValue(PropertyId.Orientation, out var value) && value is Enum16Value orientation
-            ? (Orientation)orientation.Value : Orientation.Horizontal;
+        get => Properties.TryGetValue(PropertyId.Orientation, out var value) && value is ushort orientation
+            ? (Orientation)orientation
+            : Orientation.Horizontal;
         set
         {
             if (value is not (Orientation.Vertical or Orientation.Horizontal))
                 throw new ArgumentOutOfRangeException(nameof(value));
-            Set(PropertyId.Orientation, new Enum16Value((ushort)value));
+            Set(PropertyId.Orientation, (ushort)value);
         }
     }
 
     public Action<float>? OnValueChanged
     {
         get => onValueChanged;
-        set { VerifyAccess(); onValueChanged = value; }
+        set
+        {
+            VerifyAccess();
+            onValueChanged = value;
+        }
     }
 
     void ISliderValue.ApplyValueChange(float value)

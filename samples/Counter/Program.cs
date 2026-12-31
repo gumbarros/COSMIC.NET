@@ -1,14 +1,14 @@
 using Cosmic.Net;
 using Cosmic.Net.Controls;
 
-bool smoke = args is ["--smoke"];
+var smoke = args is ["--smoke"];
 if (args.Length != 0 && !smoke)
 {
     Console.Error.WriteLine("Usage: Counter [--smoke]");
     return 2;
 }
 
-int count = 0;
+var count = 0;
 var label = new TextBlock("0") { FontSize = 24 };
 var window = new Window
 {
@@ -20,16 +20,16 @@ var window = new Window
     {
         Padding = 24,
         Spacing = 12,
-        Children = { label, new Button("Increment") { OnClick = () => label.Text = (++count).ToString() } },
-    },
+        Children = { label, new Button("Increment") { OnClick = () => label.Text = (++count).ToString() } }
+    }
 };
 
 if (smoke)
 {
     Task? worker = null;
-    bool shown = false;
-    bool closed = false;
-    bool backgroundApplied = false;
+    var shown = false;
+    var closed = false;
+    var backgroundApplied = false;
     window.Opened += (_, _) =>
     {
         shown = true;
@@ -58,4 +58,5 @@ else
 {
     CosmicApp.Run(window);
 }
+
 return 0;

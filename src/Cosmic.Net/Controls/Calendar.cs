@@ -7,13 +7,16 @@ public sealed class Calendar : Control
 {
     private Action<DateOnly>? onSelectedDateChanged;
 
-    public Calendar() => SelectedDate = DateOnly.FromDateTime(DateTime.Today);
+    public Calendar()
+    {
+        SelectedDate = DateOnly.FromDateTime(DateTime.Today);
+    }
 
     internal override WidgetKind Kind => WidgetKind.Calendar;
 
     public DateOnly SelectedDate
     {
-        get => ((CalendarDateValue)Properties[PropertyId.CalendarDate]).Value;
+        get => ((CalendarDateValue)Properties[PropertyId.CalendarDate].Value!).Value;
         set
         {
             if (value.Year > CalendarDateValue.MaxYear)
@@ -25,7 +28,11 @@ public sealed class Calendar : Control
     public Action<DateOnly>? OnSelectedDateChanged
     {
         get => onSelectedDateChanged;
-        set { VerifyAccess(); onSelectedDateChanged = value; }
+        set
+        {
+            VerifyAccess();
+            onSelectedDateChanged = value;
+        }
     }
 
     internal void ApplyDateChange(DateOnly date)

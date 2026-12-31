@@ -13,5 +13,6 @@ These are project decision records. Each status reflects the current implementat
 | [007](007-display-and-slider.md) | Static display and scalar input | Implemented |
 | [008](008-managed-control-source.md) | Hand-maintained C# control classes | Implemented |
 | [009](009-control-families.md) | Expanded native control families and wire v0.5 | Implemented for cataloged families |
+| [010](010-managed-protocol-unions.md) | Discriminated unions in the managed protocol | Implemented |
 
 When changing a decision, record context, alternatives, choice, consequences, evidence, and date. Do not overwrite accepted decision history; create a successor ADR.

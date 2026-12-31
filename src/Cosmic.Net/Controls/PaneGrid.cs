@@ -46,19 +46,29 @@ public sealed class PaneGrid : Control
         }
     }
 
-    public float? Width { get => Number(PropertyId.Width); set => SetNumber(PropertyId.Width, value, 32768, false); }
-    public float? Height { get => Number(PropertyId.Height); set => SetNumber(PropertyId.Height, value, 32768, false); }
+    public float? Width
+    {
+        get => Number(PropertyId.Width);
+        set => SetNumber(PropertyId.Width, value, 32768, false);
+    }
+
+    public float? Height
+    {
+        get => Number(PropertyId.Height);
+        set => SetNumber(PropertyId.Height, value, 32768, false);
+    }
 
     /// <summary>The order of the panes. Horizontal places the first pane on the left.</summary>
     public Orientation Orientation
     {
-        get => Properties.TryGetValue(PropertyId.Orientation, out var value) && value is Enum16Value orientation
-            ? (Orientation)orientation.Value : Orientation.Horizontal;
+        get => Properties.TryGetValue(PropertyId.Orientation, out var value) && value is ushort orientation
+            ? (Orientation)orientation
+            : Orientation.Horizontal;
         set
         {
             if (value is not (Orientation.Vertical or Orientation.Horizontal))
                 throw new ArgumentOutOfRangeException(nameof(value));
-            Set(PropertyId.Orientation, new Enum16Value((ushort)value));
+            Set(PropertyId.Orientation, (ushort)value);
         }
     }
 
@@ -72,7 +82,11 @@ public sealed class PaneGrid : Control
     public Action<float>? OnRatioChanged
     {
         get => onRatioChanged;
-        set { VerifyAccess(); onRatioChanged = value; }
+        set
+        {
+            VerifyAccess();
+            onRatioChanged = value;
+        }
     }
 
     internal void ApplyResize(float ratio)

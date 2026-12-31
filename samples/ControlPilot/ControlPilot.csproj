@@ -1,9 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup>
-    <OutputType>Exe</OutputType>
-  </PropertyGroup>
-  <ItemGroup>
-    <ProjectReference Include="../../src/Cosmic.Net/Cosmic.Net.csproj" />
-  </ItemGroup>
-  <Import Project="../../eng/NativeBridge.targets" />
+    <PropertyGroup>
+        <OutputType>Exe</OutputType>
+    </PropertyGroup>
+    <ItemGroup>
+        <ProjectReference Include="../../src/Cosmic.Net/Cosmic.Net.csproj"/>
+    </ItemGroup>
+    <Import Project="../../eng/NativeBridge.targets"/>
 </Project>

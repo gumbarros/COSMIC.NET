@@ -2,7 +2,7 @@ namespace Cosmic.Net.Protocol;
 
 public readonly record struct SelectionItem(ulong Id, string Text);
 
-public sealed record SelectionValue : ProtocolValue
+public sealed record SelectionValue
 {
     public const int MaxItems = 256;
     public const int MaxPayloadBytes = 64 * 1024;
@@ -13,7 +13,6 @@ public sealed record SelectionValue : ProtocolValue
     }
 
     private SelectionValue(IReadOnlyList<SelectionItem> items, ulong selectedId)
-        : base(ValueType.Selection)
     {
         Items = items;
         if (selectedId != 0 && !Contains(selectedId))
@@ -24,13 +23,21 @@ public sealed record SelectionValue : ProtocolValue
     public IReadOnlyList<SelectionItem> Items { get; }
     public ulong SelectedId { get; }
 
-    public bool Contains(ulong id) => Items.Any(item => item.Id == id);
+    public bool Contains(ulong id)
+    {
+        return Items.Any(item => item.Id == id);
+    }
 
-    public SelectionValue WithSelectedId(ulong selectedId) =>
-        selectedId == SelectedId ? this : new SelectionValue(Items, selectedId);
+    public SelectionValue WithSelectedId(ulong selectedId)
+    {
+        return selectedId == SelectedId ? this : new SelectionValue(Items, selectedId);
+    }
 
-    public bool Equals(SelectionValue? other) => ReferenceEquals(this, other)
-        || other is not null && SelectedId == other.SelectedId && Items.SequenceEqual(other.Items);
+    public bool Equals(SelectionValue? other)
+    {
+        return ReferenceEquals(this, other)
+               || other is not null && SelectedId == other.SelectedId && Items.SequenceEqual(other.Items);
+    }
 
     public override int GetHashCode()
     {
@@ -58,6 +65,7 @@ public sealed record SelectionValue : ProtocolValue
                 throw new ProtocolException("Selection list exceeds the 64 KiB payload limit.");
             copy.Add(item);
         }
+
         return copy.AsReadOnly();
     }
 }

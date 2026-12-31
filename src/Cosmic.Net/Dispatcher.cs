@@ -10,9 +10,15 @@ public sealed class Dispatcher
     private readonly Func<int> wake;
     private bool stopped;
 
-    internal Dispatcher(Func<int> wake) => this.wake = wake;
+    internal Dispatcher(Func<int> wake)
+    {
+        this.wake = wake;
+    }
 
-    public bool CheckAccess() => ReferenceEquals(owner, Thread.CurrentThread);
+    private bool CheckAccess()
+    {
+        return ReferenceEquals(owner, Thread.CurrentThread);
+    }
 
     public void VerifyAccess()
     {
@@ -23,7 +29,7 @@ public sealed class Dispatcher
     public void Post(Action action)
     {
         ArgumentNullException.ThrowIfNull(action);
-        Enqueue(new Work(action, null, default));
+        Enqueue(new Work(action, null, CancellationToken.None));
     }
 
     public Task InvokeAsync(Action action, CancellationToken cancellationToken = default)
@@ -32,8 +38,15 @@ public sealed class Dispatcher
         if (cancellationToken.IsCancellationRequested)
             return Task.FromCanceled(cancellationToken);
         var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        try { Enqueue(new Work(action, completion, cancellationToken)); }
-        catch (InvalidOperationException exception) { completion.TrySetException(exception); }
+        try
+        {
+            Enqueue(new Work(action, completion, cancellationToken));
+        }
+        catch (InvalidOperationException exception)
+        {
+            completion.TrySetException(exception);
+        }
+
         return completion.Task;
     }
 
@@ -56,7 +69,7 @@ public sealed class Dispatcher
     internal void Drain()
     {
         VerifyAccess();
-        for (int i = 0; i < DrainLimit; i++)
+        for (var i = 0; i < DrainLimit; i++)
         {
             Work work;
             lock (gate)
@@ -64,8 +77,10 @@ public sealed class Dispatcher
                 if (!queue.TryDequeue(out work))
                     return;
             }
+
             work.Run();
         }
+
         lock (gate)
         {
             if (queue.Count != 0 && wake() != 0)
@@ -92,6 +107,7 @@ public sealed class Dispatcher
                 Completion?.TrySetCanceled(Token);
                 return;
             }
+
             try
             {
                 Action();
@@ -106,8 +122,10 @@ public sealed class Dispatcher
 
     internal sealed class Context(Dispatcher dispatcher) : SynchronizationContext
     {
-        public override void Post(SendOrPostCallback callback, object? state) =>
+        public override void Post(SendOrPostCallback callback, object? state)
+        {
             dispatcher.Post(() => callback(state));
+        }
 
         public override void Send(SendOrPostCallback callback, object? state)
         {
@@ -115,6 +133,9 @@ public sealed class Dispatcher
             callback(state);
         }
 
-        public override SynchronizationContext CreateCopy() => new Context(dispatcher);
+        public override SynchronizationContext CreateCopy()
+        {
+            return new Context(dispatcher);
+        }
     }
 }

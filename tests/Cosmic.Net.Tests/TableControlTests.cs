@@ -1,12 +1,13 @@
-using Cosmic.Net;
 using Cosmic.Net.Controls;
 using Cosmic.Net.Protocol;
+
+namespace Cosmic.Net.Tests;
 
 internal static class TableControlTests
 {
     internal static void Run()
     {
-        foreach (TableControl table in new TableControl[] { new TableView(), new CompactTableView() })
+        foreach (var table in new TableControl[] { new TableView(), new CompactTableView() })
         {
             TableColumn[] columns = [new(1, "Name", 160), new(2, "State")];
             var cells = new[] { "Name", "Active" };
@@ -34,8 +35,8 @@ internal static class TableControlTests
                 "native input resolves against acknowledged rows");
             table.ApplySelectionChange(10);
             Check(notified == 10 && TreeSnapshot.Capture(window).Diff(pending, window.NodeId).Single()
-                is SetRecord { Property: PropertyId.TableState, Value: TableValue value }
-                && value.Rows[0].Id == 20 && value.SelectedId == 10,
+                                     is SetRecord { Property: PropertyId.TableState, Value: TableValue value }
+                                 && value.Rows[0].Id == 20 && value.SelectedId == 10,
                 "native selection reconciles with reordered rows after an older write");
 
             table.SetData(columns, [second]);
@@ -51,6 +52,7 @@ internal static class TableControlTests
             {
                 Check(table.Rows is [{ Id: 20 } _], "invalid replacement is atomic");
             }
+
             window.Detach();
         }
     }

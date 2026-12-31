@@ -11,7 +11,7 @@ Consulted for the initial design on 29/12/2026. Implementation work must inspect
 - winit EventLoop: https://docs.rs/winit/latest/winit/event_loop/struct.EventLoop.html — thread constraints.
 - winit EventLoopProxy: https://docs.rs/winit/latest/winit/event_loop/struct.EventLoopProxy.html — conceptual wakeup mechanism; confirm access through libcosmic.
 - .NET native ABI: https://learn.microsoft.com/dotnet/standard/native-interop/abi-support — C ABI for Rust, LibraryImport.
-- .NET lifecycle: https://dotnet.microsoft.com/en-us/platform/support/policy — .NET 10 LTS.
+- .NET lifecycle: https://dotnet.microsoft.com/en-us/platform/support/policy — .NET 11.
 - Rust Nomicon FFI: https://doc.rust-lang.org/nomicon/ffi.html — unwind and ownership (verify the version).
 - Bindings Iced/Haskell: https://github.com/ibaryshnikov/iced-hs — experimental reference, not COSMIC integration.
 - Bindings Iced/Python: https://github.com/Kijewski/pyiced — wrapper example.

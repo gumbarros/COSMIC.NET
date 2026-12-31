@@ -18,7 +18,7 @@ Do not describe the project as a proposal, bootstrap, or first spike unless a do
 
 ## Implementation rules
 
-- Target .NET 10 with nullable reference types and relevant warnings enabled.
+- Target .NET 11 with nullable reference types and relevant warnings enabled.
 - Use `LibraryImport` with an explicit C ABI. Keep reflection and dynamic code out of the core.
 - Keep Rust safe by default and concentrate `unsafe` at the FFI boundary. Document every FFI precondition.
 - Never pass managed objects, Rust `String`, `Vec`, trait objects, or Rust references through the ABI. Use length-delimited UTF-8 buffers with explicit ownership.

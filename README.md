@@ -35,7 +35,7 @@ Application ID behavior is documented in [ADR 003](docs/adr/003-app-id.md).
 
 ## Principles
 
-- .NET 10 LTS; Linux x64/Wayland is the supported baseline.
+- .NET 11. Linux x64/Wayland is the supported baseline.
 - Real libcosmic controls, preserving native theming and accessibility.
 - Rust owns the event loop and rendering model; C# owns application logic.
 - Narrow C ABI, versioned binary buffers, and atomic transactions.

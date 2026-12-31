@@ -5,12 +5,16 @@ namespace Cosmic.Net.Controls;
 
 public abstract class MenuControl : Control
 {
-    internal MenuControl() { }
+    internal MenuControl()
+    {
+    }
 
     private Action<ulong>? onInvoked;
 
     public IReadOnlyList<MenuItem> Items => Properties.TryGetValue(PropertyId.MenuItems, out var value)
-        && value is MenuValue menu ? menu.Items : [];
+                                            && value is MenuValue menu
+        ? menu.Items
+        : [];
 
     /// <summary>Replaces the menu with a snapshot in parent-before-child subtree order.</summary>
     public void SetItems(IEnumerable<MenuItem> items)
@@ -26,6 +30,7 @@ public abstract class MenuControl : Control
         {
             throw new ArgumentException(error.Message, nameof(items), error);
         }
+
         if (this is MenuBar or ResponsiveMenuBar
             && menu.Items.Any(item => item.ParentId == 0 && item.Kind != MenuItemKind.Folder))
             throw new ArgumentException("Every menu bar root must be a folder.", nameof(items));
@@ -35,7 +40,11 @@ public abstract class MenuControl : Control
     public Action<ulong>? OnInvoked
     {
         get => onInvoked;
-        set { VerifyAccess(); onInvoked = value; }
+        set
+        {
+            VerifyAccess();
+            onInvoked = value;
+        }
     }
 
     internal void InvokeCommand(ulong commandId)
@@ -62,5 +71,9 @@ public sealed class ContextMenu : MenuControl
     internal override WidgetKind Kind => WidgetKind.ContextMenu;
     internal override IEnumerable<Control> ChildrenInOrder => content is { } child ? [child] : [];
 
-    public Control? Content { get => content; set => SetContent(ref content, value); }
+    public Control? Content
+    {
+        get => content;
+        set => SetContent(ref content, value);
+    }
 }

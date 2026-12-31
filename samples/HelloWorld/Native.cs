@@ -1,6 +1,8 @@
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
+namespace HelloWorld;
+
 internal static unsafe partial class Native
 {
     internal const uint AbiVersion = 0x4d30_0001;

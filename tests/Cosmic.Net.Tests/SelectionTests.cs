@@ -1,6 +1,7 @@
-using Cosmic.Net;
 using Cosmic.Net.Controls;
 using Cosmic.Net.Protocol;
+
+namespace Cosmic.Net.Tests;
 
 internal static class SelectionTests
 {
@@ -18,7 +19,7 @@ internal static class SelectionTests
         var window = new Window { Id = "org.example.CosmicNetHello", Content = dropdown };
         window.Attach(new Session(window));
         var acknowledged = TreeSnapshot.Capture(window);
-        int notifications = 0;
+        var notifications = 0;
         dropdown.OnSelectionChanged = id =>
         {
             Check(dropdown.SelectedId == id, "callback sees the current selected ID");
@@ -31,7 +32,7 @@ internal static class SelectionTests
         Check(pending.Diff(acknowledged, window.NodeId).Single() is SetRecord
         {
             Property: PropertyId.SelectionState,
-            Value: SelectionValue { SelectedId: 20 } state,
+            Value: SelectionValue { SelectedId: 20 } state
         } && state.Items[0].Id == 20, "item order and selected ID use one property write");
 
         Check(acknowledged.AcceptSelectionChange(dropdown.NodeId, 10, null), "native ID exists in acknowledged state");
@@ -40,7 +41,7 @@ internal static class SelectionTests
         Check(afterInput.Diff(pending, window.NodeId).Single() is SetRecord
         {
             Property: PropertyId.SelectionState,
-            Value: SelectionValue { SelectedId: 10 } reconciled,
+            Value: SelectionValue { SelectedId: 10 } reconciled
         } && reconciled.Items[0].Id == 20, "native input reconciles after ACK and keeps the reordered list");
 
         dropdown.Width = 120;
@@ -53,7 +54,8 @@ internal static class SelectionTests
 
         dropdown.SetItems([first]);
         dropdown.ApplySelectionChange(20);
-        Check(dropdown.SelectedId is null && notifications == 2, "removed selection clears silently and ignores late input");
+        Check(dropdown.SelectedId is null && notifications == 2,
+            "removed selection clears silently and ignores late input");
         try
         {
             dropdown.SetItems([second, second]);
@@ -64,12 +66,14 @@ internal static class SelectionTests
             Check(dropdown.Items.SequenceEqual([first]), "failed replacement leaves the prior items intact");
         }
 
-        int visited = 0;
+        var visited = 0;
+
         IEnumerable<SelectionOption> InfiniteOptions()
         {
             while (true)
                 yield return new SelectionOption((ulong)++visited, "Option");
         }
+
         try
         {
             dropdown.SetItems(InfiniteOptions());
@@ -88,14 +92,14 @@ internal static class SelectionTests
         Check(radios.SelectedId == 20, "radio groups share stable selection behavior");
 
         var grouped = new GroupedDropdown();
-        grouped.SetGroups([new("First", [first]), new("Second", [second])]);
+        grouped.SetGroups([new OptionGroup("First", [first]), new OptionGroup("Second", [second])]);
         grouped.SelectedId = 20;
-        grouped.SetGroups([new("Both", [second, first])]);
+        grouped.SetGroups([new OptionGroup("Both", [second, first])]);
         Check(grouped.SelectedId == 20 && grouped.Items.SequenceEqual([second, first]),
             "regrouping duplicate labels retains the selected ID");
         try
         {
-            grouped.SetGroups([new("Empty", [])]);
+            grouped.SetGroups([new OptionGroup("Empty", [])]);
             throw new InvalidOperationException("Empty groups should fail.");
         }
         catch (ArgumentException)

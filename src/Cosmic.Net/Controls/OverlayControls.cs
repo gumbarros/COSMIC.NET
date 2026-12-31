@@ -40,13 +40,26 @@ public sealed class Popover : Control, ICheckable
         }
     }
 
-    public bool IsOpen { get => Boolean(PropertyId.IsChecked); set => Set(PropertyId.IsChecked, new BoolValue(value)); }
-    public bool IsModal { get => Boolean(PropertyId.IsModal); set => Set(PropertyId.IsModal, new BoolValue(value)); }
+    public bool IsOpen
+    {
+        get => Boolean(PropertyId.IsChecked);
+        set => Set(PropertyId.IsChecked, value);
+    }
+
+    public bool IsModal
+    {
+        get => Boolean(PropertyId.IsModal);
+        set => Set(PropertyId.IsModal, value);
+    }
 
     public Action<bool>? OnOpenChanged
     {
         get => onOpenChanged;
-        set { VerifyAccess(); onOpenChanged = value; }
+        set
+        {
+            VerifyAccess();
+            onOpenChanged = value;
+        }
     }
 
     void ICheckable.ApplyCheckedChange(bool value)
@@ -61,7 +74,10 @@ public sealed class Dialog : Control
     private Control? primaryAction;
     private Control? secondaryAction;
 
-    public Dialog() => Children = new StackPanel.ControlCollection(this);
+    public Dialog()
+    {
+        Children = new StackPanel.ControlCollection(this);
+    }
 
     internal override WidgetKind Kind => WidgetKind.Dialog;
 
@@ -79,10 +95,30 @@ public sealed class Dialog : Control
     }
 
     public StackPanel.ControlCollection Children { get; }
-    public string Title { get => String(PropertyId.Title); set => SetString(PropertyId.Title, value); }
-    public string Body { get => String(PropertyId.Text); set => SetString(PropertyId.Text, value); }
-    public float? Width { get => Number(PropertyId.Width); set => SetNumber(PropertyId.Width, value, 32768, false); }
-    public float? Height { get => Number(PropertyId.Height); set => SetNumber(PropertyId.Height, value, 32768, false); }
+
+    public string Title
+    {
+        get => String(PropertyId.Title);
+        set => SetString(PropertyId.Title, value);
+    }
+
+    public string Body
+    {
+        get => String(PropertyId.Text);
+        set => SetString(PropertyId.Text, value);
+    }
+
+    public float? Width
+    {
+        get => Number(PropertyId.Width);
+        set => SetNumber(PropertyId.Width, value, 32768, false);
+    }
+
+    public float? Height
+    {
+        get => Number(PropertyId.Height);
+        set => SetNumber(PropertyId.Height, value, 32768, false);
+    }
 
     public Control? PrimaryAction
     {
@@ -107,18 +143,26 @@ public sealed class Dialog : Control
     private void UpdateActionSlots()
     {
         var slots = (ushort)((primaryAction is null ? 0 : 1) | (secondaryAction is null ? 0 : 2));
-        Set(PropertyId.DialogActions, new Enum16Value(slots));
+        Set(PropertyId.DialogActions, slots);
     }
 }
 
 public sealed class HeaderBar : Control
 {
-    public HeaderBar() => EndItems = new StackPanel.ControlCollection(this);
+    public HeaderBar()
+    {
+        EndItems = new StackPanel.ControlCollection(this);
+    }
 
     internal override WidgetKind Kind => WidgetKind.HeaderBar;
     internal override IEnumerable<Control> ChildrenInOrder => EndItems;
 
-    public string Title { get => String(PropertyId.Title); set => SetString(PropertyId.Title, value); }
+    public string Title
+    {
+        get => String(PropertyId.Title);
+        set => SetString(PropertyId.Title, value);
+    }
+
     public StackPanel.ControlCollection EndItems { get; }
 }
 
@@ -130,21 +174,32 @@ public sealed class MouseArea : Control
     internal override WidgetKind Kind => WidgetKind.MouseArea;
     internal override IEnumerable<Control> ChildrenInOrder => content is { } child ? [child] : [];
 
-    public Control? Content { get => content; set => SetContent(ref content, value); }
+    public Control? Content
+    {
+        get => content;
+        set => SetContent(ref content, value);
+    }
 
     public bool IsEnabled
     {
-        get => !Properties.TryGetValue(PropertyId.IsEnabled, out var value) || value is BoolValue { Value: true };
-        set => Set(PropertyId.IsEnabled, new BoolValue(value));
+        get => !Properties.TryGetValue(PropertyId.IsEnabled, out var value) || value is true;
+        set => Set(PropertyId.IsEnabled, value);
     }
 
     public Action? OnClick
     {
         get => onClick;
-        set { VerifyAccess(); onClick = value; }
+        set
+        {
+            VerifyAccess();
+            onClick = value;
+        }
     }
 
-    internal void Click() => onClick?.Invoke();
+    internal void Click()
+    {
+        onClick?.Invoke();
+    }
 }
 
 public sealed class NavBarToggle : Control, ICheckable
@@ -153,12 +208,20 @@ public sealed class NavBarToggle : Control, ICheckable
 
     internal override WidgetKind Kind => WidgetKind.NavBarToggle;
 
-    public bool IsChecked { get => Boolean(PropertyId.IsChecked); set => Set(PropertyId.IsChecked, new BoolValue(value)); }
+    public bool IsChecked
+    {
+        get => Boolean(PropertyId.IsChecked);
+        set => Set(PropertyId.IsChecked, value);
+    }
 
     public Action<bool>? OnCheckedChanged
     {
         get => onCheckedChanged;
-        set { VerifyAccess(); onCheckedChanged = value; }
+        set
+        {
+            VerifyAccess();
+            onCheckedChanged = value;
+        }
     }
 
     void ICheckable.ApplyCheckedChange(bool value)

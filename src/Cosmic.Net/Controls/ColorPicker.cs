@@ -12,14 +12,19 @@ public sealed class ColorPicker : Control
     public RgbColor Color
     {
         get => Properties.TryGetValue(PropertyId.Color, out var value) && value is RgbColorValue color
-            ? color.Color : default;
+            ? color.Color
+            : default;
         set => Set(PropertyId.Color, new RgbColorValue(value));
     }
 
     public Action<RgbColor>? OnColorChanged
     {
         get => onColorChanged;
-        set { VerifyAccess(); onColorChanged = value; }
+        set
+        {
+            VerifyAccess();
+            onColorChanged = value;
+        }
     }
 
     internal void ApplyColorChange(RgbColor color)

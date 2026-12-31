@@ -1,7 +1,8 @@
-using Cosmic.Net;
 using Cosmic.Net.Controls;
 using Cosmic.Net.Protocol;
 using Orientation = Cosmic.Net.Controls.Orientation;
+
+namespace Cosmic.Net.Tests;
 
 internal static class MeasuredLayoutTests
 {
@@ -14,10 +15,11 @@ internal static class MeasuredLayoutTests
         window.Attach(new Session(window));
         var acknowledged = TreeSnapshot.Capture(window);
         var initial = acknowledged.Diff(null, window.NodeId);
-        Check(initial.OfType<InsertRecord>().Where(record => record.Parent == grid.NodeId)
+        Check(initial.Select(record => record.Value).OfType<InsertRecord>()
+            .Where(record => record.Parent == grid.NodeId)
             .Select(record => record.Child).SequenceEqual([tracker.NodeId, second.NodeId]), "ordered pane slots");
 
-        int resizeCount = 0;
+        var resizeCount = 0;
         grid.OnRatioChanged = ratio =>
         {
             Check(grid.Ratio == ratio, "resize handler observes committed ratio");
@@ -26,10 +28,10 @@ internal static class MeasuredLayoutTests
         grid.Ratio = 0.9f;
         Check(resizeCount == 0, "managed resizing is silent");
         var pending = TreeSnapshot.Capture(window);
-        acknowledged.AcceptValueChange(grid.NodeId, PropertyId.PaneRatio, new Float32Value(0.7f), null);
+        acknowledged.AcceptValueChange(grid.NodeId, PropertyId.PaneRatio, 0.7f, null);
         grid.ApplyResize(0.7f);
         Check(resizeCount == 1 && TreeSnapshot.Capture(window).Diff(pending, window.NodeId).Single()
-            is SetRecord { Property: PropertyId.PaneRatio, Value: Float32Value { Value: 0.7f } },
+                is SetRecord { Property: PropertyId.PaneRatio, Value: 0.7f },
             "native resizing reconciles with the in-flight managed write");
 
         Check(tracker.Bounds is null, "geometry is unavailable before the first native draw");

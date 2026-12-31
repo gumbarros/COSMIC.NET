@@ -1,6 +1,8 @@
 using Cosmic.Net.Controls;
 using Cosmic.Net.Controls.Abstractions;
 
+namespace ControlPilot;
+
 internal static class DragPilot
 {
     internal static Control Build(TextBlock status)
@@ -12,17 +14,18 @@ internal static class DragPilot
             Spacing = 12,
             Children =
             {
-                new TextBlock("First"), new TextBlock("Second"), new TextBlock("Third"),
-            },
+                new TextBlock("First"), new TextBlock("Second"), new TextBlock("Third")
+            }
         };
         row.OnReorderRequested = order =>
         {
-            for (int index = 0; index < order.Count; index++)
+            for (var index = 0; index < order.Count; index++)
             {
-                int previous = row.Children.IndexOf(order[index]);
+                var previous = row.Children.IndexOf(order[index]);
                 if (previous != index)
                     row.Children.Move(previous, index);
             }
+
             status.Text = "Item order updated";
         };
 
@@ -35,15 +38,15 @@ internal static class DragPilot
                 {
                     Text = "Café COSMIC",
                     Content = new Container { Padding = 8, Content = new TextBlock("Drag text") },
-                    OnDragCancelled = () => status.Text = "Drag cancelled",
+                    OnDragCancelled = () => status.Text = "Drag cancelled"
                 },
                 new DndDestination
                 {
                     Content = new Container { Width = 220, Padding = 8, Content = new TextBlock("Drop text here") },
-                    OnTextDropped = text => status.Text = text,
+                    OnTextDropped = text => status.Text = text
                 },
-                row,
-            },
+                row
+            }
         };
     }
 }

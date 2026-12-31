@@ -33,6 +33,8 @@ var canvas = new Canvas
 };
 ```
 
+Each payload record converts implicitly to `DrawingShape`. Use the `DrawingRectangle`, `DrawingCircle`, and `DrawingLine` type patterns to extract geometry from a shape. For example, `shape is DrawingCircle circle` binds a `DrawingCircle`.
+
 `Calendar.SelectedDate` defaults to the current local date and supports years 1 through 9998. The upper bound leaves room for the trailing cells in the native six-week grid. The native previous and next buttons stop at the bounds and only change the visible month. Changing `SelectedDate` selects its month without invoking `OnSelectedDateChanged`. Selecting another day in the visible month updates the managed value before the callback runs. Clicking the already selected day leaves the value untouched.
 
 `SpinButton.Value` defaults to 0, and the label shows two decimal places. Programmatic assignments are silent. Native increment and decrement actions clamp at the endpoints and update `Value` before invoking `OnValueChanged`.

@@ -8,7 +8,7 @@ export CARGO_TARGET_DIR=${CARGO_TARGET_DIR:-"$root/native/cosmic-dotnet-native/t
 mkdir -p -- "$CARGO_TARGET_DIR"
 CARGO_TARGET_DIR=$(cd -- "$CARGO_TARGET_DIR" && pwd)
 build="$CARGO_TARGET_DIR/debug"
-app="$root/samples/HelloWorld/bin/Debug/net10.0/HelloWorld.dll"
+app="$root/samples/HelloWorld/bin/Debug/net11.0/HelloWorld.dll"
 
 case "${1:---headless}" in
     --headless)

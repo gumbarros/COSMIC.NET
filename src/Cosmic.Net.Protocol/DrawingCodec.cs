@@ -6,7 +6,6 @@ public static partial class ProtocolCodec
     {
         U16(bytes, (ushort)value.Shapes.Count);
         foreach (var shape in value.Shapes)
-        {
             switch (shape)
             {
                 case DrawingRectangle rectangle:
@@ -29,7 +28,6 @@ public static partial class ProtocolCodec
                 default:
                     throw new ProtocolException("Unknown drawing shape.");
             }
-        }
     }
 
     private static void EncodeDrawingHeader(List<byte> bytes, byte tag, DrawingColor color)
@@ -55,7 +53,7 @@ public static partial class ProtocolCodec
             if (count > DrawingValue.MaxShapes || count > (data.Length - offset) / 17)
                 throw new ProtocolException("Invalid drawing shape count.");
             var shapes = new DrawingShape[count];
-            for (int i = 0; i < count; i++)
+            for (var i = 0; i < count; i++)
             {
                 var header = Take(5);
                 var color = new DrawingColor(header[1], header[2], header[3], header[4]);
@@ -67,9 +65,13 @@ public static partial class ProtocolCodec
                     _ => throw new ProtocolException("Unknown drawing shape.")
                 };
             }
+
             return new DrawingValue(shapes);
         }
 
-        private DrawingPoint DrawingPoint() => new(Float32(), Float32());
+        private DrawingPoint DrawingPoint()
+        {
+            return new DrawingPoint(Float32(), Float32());
+        }
     }
 }

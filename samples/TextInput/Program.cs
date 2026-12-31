@@ -26,5 +26,5 @@ CosmicApp.Run(new Window
     Title = "Cosmic.Net — TextBox",
     Width = 460,
     Height = 300,
-    Content = panel,
+    Content = panel
 });

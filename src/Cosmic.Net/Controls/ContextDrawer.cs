@@ -20,7 +20,7 @@ public sealed class ContextDrawer : Control, ICheckable
     public bool IsOpen
     {
         get => Boolean(PropertyId.IsChecked);
-        set => Set(PropertyId.IsChecked, new BoolValue(value));
+        set => Set(PropertyId.IsChecked, value);
     }
 
     public Control? Content

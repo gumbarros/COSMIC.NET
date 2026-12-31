@@ -7,8 +7,14 @@ public sealed class TextBox : Control
 {
     private Action<string>? onTextChanged;
 
-    public TextBox() { }
-    public TextBox(string text) => Text = text;
+    public TextBox()
+    {
+    }
+
+    public TextBox(string text)
+    {
+        Text = text;
+    }
 
     internal override WidgetKind Kind => WidgetKind.TextBox;
 
@@ -33,7 +39,11 @@ public sealed class TextBox : Control
     public Action<string>? OnTextChanged
     {
         get => onTextChanged;
-        set { VerifyAccess(); onTextChanged = value; }
+        set
+        {
+            VerifyAccess();
+            onTextChanged = value;
+        }
     }
 
     internal void ApplyEdit(string text)

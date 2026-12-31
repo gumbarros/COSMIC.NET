@@ -7,7 +7,11 @@ public sealed class Warning : Control
 {
     internal override WidgetKind Kind => WidgetKind.Warning;
 
-    public string Text { get => String(PropertyId.Text); set => SetString(PropertyId.Text, value); }
+    public string Text
+    {
+        get => String(PropertyId.Text);
+        set => SetString(PropertyId.Text, value);
+    }
 
     public required Action OnDismiss
     {
@@ -20,5 +24,8 @@ public sealed class Warning : Control
         }
     }
 
-    internal void Dismiss() => OnDismiss();
+    internal void Dismiss()
+    {
+        OnDismiss();
+    }
 }

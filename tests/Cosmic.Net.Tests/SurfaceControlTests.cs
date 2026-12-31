@@ -1,7 +1,8 @@
-using Cosmic.Net;
 using Cosmic.Net.Controls;
 using Cosmic.Net.Controls.Abstractions;
 using Cosmic.Net.Protocol;
+
+namespace Cosmic.Net.Tests;
 
 internal static class SurfaceControlTests
 {
@@ -15,9 +16,12 @@ internal static class SurfaceControlTests
         {
             var initial = TreeSnapshot.Capture(window);
             var records = initial.Diff(null, window.NodeId);
-            if (!records.OfType<CreateRecord>().Any(record => record.Id == tooltip.NodeId && record.WidgetKind == WidgetKind.WaylandTooltip)
-                || !records.OfType<InsertRecord>().Any(record => record.Parent == window.NodeId && record.Index == 1 && record.Child == drawer.NodeId))
-                throw new InvalidOperationException("The tooltip and drawer must use their native wire kinds and slots.");
+            if (!records.Select(record => record.Value).OfType<CreateRecord>().Any(record =>
+                    record.Id == tooltip.NodeId && record.WidgetKind == WidgetKind.WaylandTooltip)
+                || !records.Select(record => record.Value).OfType<InsertRecord>().Any(record =>
+                    record.Parent == window.NodeId && record.Index == 1 && record.Child == drawer.NodeId))
+                throw new InvalidOperationException(
+                    "The tooltip and drawer must use their native wire kinds and slots.");
 
             var events = new List<bool>();
             drawer.OnOpenChanged = events.Add;
@@ -27,14 +31,17 @@ internal static class SurfaceControlTests
                 throw new InvalidOperationException("Only native drawer changes should invoke the callback.");
 
             window.ContextDrawer = null;
-            if (drawer.IsAttached || !TreeSnapshot.Capture(window).Diff(initial, window.NodeId).OfType<DeleteSubtreeRecord>().Any())
+            if (drawer.IsAttached || !TreeSnapshot.Capture(window).Diff(initial, window.NodeId)
+                    .Select(record => record.Value).OfType<DeleteSubtreeRecord>().Any())
                 throw new InvalidOperationException("Removing a window drawer must detach its subtree.");
             try
             {
                 new StackPanel().Children.Add(drawer);
                 throw new Exception("A context drawer must stay in the application slot.");
             }
-            catch (InvalidOperationException) { }
+            catch (InvalidOperationException)
+            {
+            }
         }
         finally
         {

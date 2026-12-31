@@ -10,5 +10,9 @@ public sealed class Lazy : Control
     internal override WidgetKind Kind => WidgetKind.Lazy;
     internal override IEnumerable<Control> ChildrenInOrder => content is { } child ? [child] : [];
 
-    public Control? Content { get => content; set => SetContent(ref content, value); }
+    public Control? Content
+    {
+        get => content;
+        set => SetContent(ref content, value);
+    }
 }

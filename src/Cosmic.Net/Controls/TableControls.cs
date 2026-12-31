@@ -45,7 +45,7 @@ public abstract class TableControl : Control
             throw new ArgumentException(error.Message, error);
         }
 
-        ulong previousId = State.SelectedId;
+        var previousId = State.SelectedId;
         if (next.ContainsRow(previousId))
             next = next.WithSelectedId(previousId);
         Set(PropertyId.TableState, next);

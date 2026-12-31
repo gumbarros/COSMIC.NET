@@ -2,17 +2,17 @@ namespace Cosmic.Net.Protocol;
 
 public readonly record struct SelectionGroupInfo(ushort ItemCount, string Title);
 
-public sealed record SelectionGroupsValue : ProtocolValue
+public sealed record SelectionGroupsValue
 {
     public const int MaxGroups = 64;
     public const int MaxPayloadBytes = 16 * 1024;
 
-    public SelectionGroupsValue(IEnumerable<SelectionGroupInfo> groups) : base(ValueType.GroupedSelection)
+    public SelectionGroupsValue(IEnumerable<SelectionGroupInfo> groups)
     {
         ArgumentNullException.ThrowIfNull(groups);
         var copy = new List<SelectionGroupInfo>();
-        int count = 0;
-        int size = 2;
+        var count = 0;
+        var size = 2;
         foreach (var group in groups)
         {
             if (copy.Count == MaxGroups)
@@ -25,13 +25,17 @@ public sealed record SelectionGroupsValue : ProtocolValue
                 throw new ProtocolException("Selection layout exceeds the 16 KiB payload limit.");
             copy.Add(group);
         }
+
         Groups = copy.AsReadOnly();
     }
 
     public IReadOnlyList<SelectionGroupInfo> Groups { get; }
 
-    public bool Equals(SelectionGroupsValue? other) => ReferenceEquals(this, other)
-        || other is not null && Groups.SequenceEqual(other.Groups);
+    public bool Equals(SelectionGroupsValue? other)
+    {
+        return ReferenceEquals(this, other)
+               || (other is not null && Groups.SequenceEqual(other.Groups));
+    }
 
     public override int GetHashCode()
     {

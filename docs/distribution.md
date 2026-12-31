@@ -2,15 +2,15 @@
 
 ## Supported baseline
 
-.NET 10 LTS, Linux x64 glibc/Wayland, and a validated COSMIC desktop are the supported baseline. The Rust toolchain and MSRV follow the pinned libcosmic revision. Arm64, musl, X11, Windows, and macOS are candidates, not supported targets.
+.NET 11, Linux x64 glibc/Wayland, and a validated COSMIC desktop are the supported baseline. The Rust toolchain and MSRV follow the pinned libcosmic revision. Arm64, musl, X11, Windows, and macOS are candidates, not supported targets.
 
 ## Package layout
 
 ```text
 Cosmic.Net.nupkg
-  lib/net10.0/Cosmic.Net.dll
-  lib/net10.0/Cosmic.Net.Interop.dll
-  lib/net10.0/Cosmic.Net.Protocol.dll
+  lib/net11.0/Cosmic.Net.dll
+  lib/net11.0/Cosmic.Net.Interop.dll
+  lib/net11.0/Cosmic.Net.Protocol.dll
   runtimes/linux-x64/native/libcosmic_dotnet_native.so
   buildTransitive/...
   README.md

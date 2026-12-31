@@ -4,27 +4,46 @@ using Cosmic.Net.Protocol;
 
 namespace Cosmic.Net.Controls;
 
-public enum Orientation : ushort { Vertical, Horizontal }
+public enum Orientation : ushort
+{
+    Vertical,
+    Horizontal
+}
 
 public sealed class StackPanel : Control
 {
-    public StackPanel() => Children = new ControlCollection(this);
+    public StackPanel()
+    {
+        Children = new ControlCollection(this);
+    }
+
     internal override WidgetKind Kind => WidgetKind.StackPanel;
     internal override IEnumerable<Control> ChildrenInOrder => Children;
 
     public ControlCollection Children { get; }
-    public float Spacing { get => Number(PropertyId.Spacing) ?? 0; set => SetNumber(PropertyId.Spacing, value, 4096, true); }
-    public float Padding { get => Number(PropertyId.Padding) ?? 0; set => SetNumber(PropertyId.Padding, value, 4096, true); }
+
+    public float Spacing
+    {
+        get => Number(PropertyId.Spacing) ?? 0;
+        set => SetNumber(PropertyId.Spacing, value, 4096, true);
+    }
+
+    public float Padding
+    {
+        get => Number(PropertyId.Padding) ?? 0;
+        set => SetNumber(PropertyId.Padding, value, 4096, true);
+    }
 
     public Orientation Orientation
     {
-        get => Properties.TryGetValue(PropertyId.Orientation, out var value) && value is Enum16Value orientation
-            ? (Orientation)orientation.Value : Orientation.Vertical;
+        get => Properties.TryGetValue(PropertyId.Orientation, out var value) && value is ushort orientation
+            ? (Orientation)orientation
+            : Orientation.Vertical;
         set
         {
             if (value is not (Orientation.Vertical or Orientation.Horizontal))
                 throw new ArgumentOutOfRangeException(nameof(value));
-            Set(PropertyId.Orientation, new Enum16Value((ushort)value));
+            Set(PropertyId.Orientation, (ushort)value);
         }
     }
 
@@ -32,7 +51,10 @@ public sealed class StackPanel : Control
     {
         private readonly Control owner;
 
-        internal ControlCollection(Control owner) => this.owner = owner;
+        internal ControlCollection(Control owner)
+        {
+            this.owner = owner;
+        }
 
         public void Move(int fromIndex, int toIndex)
         {

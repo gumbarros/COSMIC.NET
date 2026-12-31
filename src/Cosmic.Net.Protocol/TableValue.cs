@@ -1,9 +1,10 @@
 namespace Cosmic.Net.Protocol;
 
 public readonly record struct TableColumnData(ulong Id, string Title, float Width);
+
 public readonly record struct TableRowData(ulong Id, IReadOnlyList<string> Cells);
 
-public sealed record TableValue : ProtocolValue
+public sealed record TableValue
 {
     public const int MaxColumns = 16;
     public const int MaxRows = 256;
@@ -13,12 +14,11 @@ public sealed record TableValue : ProtocolValue
     public static TableValue Empty { get; } = new([], []);
 
     public TableValue(IEnumerable<TableColumnData> columns, IEnumerable<TableRowData> rows, ulong selectedId = 0)
-        : base(ValueType.Table)
     {
         ArgumentNullException.ThrowIfNull(columns);
         ArgumentNullException.ThrowIfNull(rows);
 
-        int size = 12;
+        var size = 12;
         var columnIds = new HashSet<ulong>();
         var columnCopy = new List<TableColumnData>();
         foreach (var column in columns)
@@ -29,7 +29,7 @@ public sealed record TableValue : ProtocolValue
                 throw new ProtocolException("Column IDs must be unique and nonzero.");
             if (!float.IsFinite(column.Width) || column.Width is < 0 or > 32768)
                 throw new ProtocolException("Column width is outside the supported range.");
-            int titleBytes = ProtocolCodec.TableTitleByteCount(column.Title);
+            var titleBytes = ProtocolCodec.TableTitleByteCount(column.Title);
             size += 16 + titleBytes;
             columnCopy.Add(column);
         }
@@ -47,15 +47,17 @@ public sealed record TableValue : ProtocolValue
 
             size += 8;
             var cells = new string[columnCopy.Count];
-            for (int i = 0; i < cells.Length; i++)
+            for (var i = 0; i < cells.Length; i++)
             {
                 cells[i] = row.Cells[i];
                 size += 4 + ProtocolCodec.TableCellByteCount(cells[i]);
                 if (size > MaxPayloadBytes)
                     throw new ProtocolException("The encoded table exceeds 64 KiB.");
             }
+
             rowCopy.Add(new TableRowData(row.Id, Array.AsReadOnly(cells)));
         }
+
         if (selectedId != 0 && !rowIds.Contains(selectedId))
             throw new ProtocolException("The selected ID must name a table row.");
 
@@ -64,7 +66,7 @@ public sealed record TableValue : ProtocolValue
         SelectedId = selectedId;
     }
 
-    private TableValue(TableValue source, ulong selectedId) : base(ValueType.Table)
+    private TableValue(TableValue source, ulong selectedId)
     {
         Columns = source.Columns;
         Rows = source.Rows;
@@ -75,7 +77,10 @@ public sealed record TableValue : ProtocolValue
     public IReadOnlyList<TableRowData> Rows { get; }
     public ulong SelectedId { get; }
 
-    public bool ContainsRow(ulong id) => Rows.Any(row => row.Id == id);
+    public bool ContainsRow(ulong id)
+    {
+        return Rows.Any(row => row.Id == id);
+    }
 
     public TableValue WithSelectedId(ulong selectedId)
     {
@@ -96,11 +101,9 @@ public sealed record TableValue : ProtocolValue
             return false;
         if (ReferenceEquals(Rows, other.Rows))
             return true;
-        for (int i = 0; i < Rows.Count; i++)
-        {
+        for (var i = 0; i < Rows.Count; i++)
             if (Rows[i].Id != other.Rows[i].Id || !Rows[i].Cells.SequenceEqual(other.Rows[i].Cells))
                 return false;
-        }
         return true;
     }
 
@@ -113,9 +116,10 @@ public sealed record TableValue : ProtocolValue
         foreach (var row in Rows)
         {
             hash.Add(row.Id);
-            foreach (string cell in row.Cells)
+            foreach (var cell in row.Cells)
                 hash.Add(cell);
         }
+
         return hash.ToHashCode();
     }
 }

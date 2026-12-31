@@ -29,13 +29,14 @@ public sealed class GroupedDropdown : SelectionControl
             if (layout.Count == SelectionGroupsValue.MaxGroups)
                 throw new ArgumentException("A dropdown can contain up to 64 groups.", nameof(groups));
 
-            int start = items.Count;
+            var start = items.Count;
             foreach (var item in group.Options)
             {
                 if (items.Count == SelectionValue.MaxItems)
                     throw new ArgumentException("A dropdown can contain up to 256 options.", nameof(groups));
                 items.Add(new SelectionItem(item.Id, item.Text));
             }
+
             layout.Add(new SelectionGroupInfo((ushort)(items.Count - start), group.Title));
         }
 

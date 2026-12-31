@@ -1,10 +1,11 @@
+using ControlPilot;
 using Cosmic.Net;
 using Cosmic.Net.Controls;
 using MenuItem = Cosmic.Net.Protocol.MenuItem;
 using RgbColor = Cosmic.Net.Protocol.RgbColor;
 
-bool smoke = args is ["--smoke", _];
-if (args.Length > 1 && !smoke || args is ["--smoke"])
+var smoke = args is ["--smoke", _];
+if ((args.Length > 1 && !smoke) || args is ["--smoke"])
 {
     Console.Error.WriteLine("Usage: ControlPilot [image-path | --smoke image-path]");
     return 2;
@@ -29,14 +30,14 @@ checkbox.OnCheckedChanged = value => status.Text = $"CheckBox: {value}";
 toggler.OnCheckedChanged = value => status.Text = $"Toggler: {value}";
 
 var rows = new StackPanel { Spacing = 12 };
-for (int number = 1; number <= 30; number++)
+for (var number = 1; number <= 30; number++)
     rows.Children.Add(new TextBlock($"Row {number}"));
 
 var progress = new ProgressBar { Width = 220, Height = 8, Value = 0.3f };
 var icon = new Icon { Name = "folder-symbolic", Width = 24, Height = 24 };
 var image = new Image { Source = imageSource, Width = 48, Height = 48 };
 var slider = new Slider { Width = 220, Value = progress.Value };
-int sliderEvents = 0;
+var sliderEvents = 0;
 slider.OnValueChanged = value =>
 {
     sliderEvents++;
@@ -48,10 +49,15 @@ var circular = new CircularProgress { Diameter = 32, Value = progress.Value };
 var verticalSlider = new VerticalSlider { Width = 24, Height = 72, Value = progress.Value };
 verticalSlider.OnValueChanged = value => circular.Value = value;
 var dropdown = new Dropdown { Width = 170, Placeholder = "Choose a preset" };
-dropdown.SetItems([new(10, "Quiet"), new(20, "Balanced"), new(30, "Loud")]);
+dropdown.SetItems([
+    new SelectionOption(10, "Quiet"), new SelectionOption(20, "Balanced"), new SelectionOption(30, "Loud")
+]);
 dropdown.OnSelectionChanged = _ => status.Text = "Preset selected";
 var grouped = new GroupedDropdown { Width = 170 };
-grouped.SetGroups([new("Indoor", [new(1, "Quiet")]), new("Outdoor", [new(2, "Loud")])]);
+grouped.SetGroups([
+    new OptionGroup("Indoor", [new SelectionOption(1, "Quiet")]),
+    new OptionGroup("Outdoor", [new SelectionOption(2, "Loud")])
+]);
 grouped.SelectedId = 1;
 var editor = new TextEditor { Height = 84, Text = "Edit this native document.\nThe second line is part of the model." };
 var popupAnchor = new Button("Details");
@@ -69,7 +75,7 @@ var menu = new MenuBar();
 menu.SetItems([
     MenuItem.Folder(1, 0, "File"),
     MenuItem.Command(2, 1, "Save"),
-    MenuItem.Command(3, 1, "Export", enabled: false)
+    MenuItem.Command(3, 1, "Export", false)
 ]);
 menu.OnInvoked = id => status.Text = $"Menu command {id}";
 var responsiveMenu = new ResponsiveMenuBar();
@@ -98,7 +104,11 @@ var controls = new SettingsSection
         new Grid
         {
             Columns = 3,
-            Children = { verticalSlider, circular, new AspectRatio { Width = 48, Content = new ImageViewer { Source = imageSource } } }
+            Children =
+            {
+                verticalSlider, circular,
+                new AspectRatio { Width = 48, Content = new ImageViewer { Source = imageSource } }
+            }
         },
         new Rule(), popup, grouped, contextMenu,
         new SelectableText { Text = "This native text can be selected." }, editor,
@@ -164,7 +174,7 @@ if (!smoke)
 }
 
 Task? worker = null;
-bool closed = false;
+var closed = false;
 var expiredToast = new TaskCompletionSource<ulong>(TaskCreationOptions.RunContinuationsAsynchronously);
 var measuredStatus = new TaskCompletionSource<ControlBounds>(TaskCreationOptions.RunContinuationsAsynchronously);
 trackedStatus.OnBoundsChanged += bounds => measuredStatus.TrySetResult(bounds);
@@ -181,7 +191,10 @@ window.Opened += (_, _) =>
             {
                 progress.Value = slider.Value = 0.75f;
                 circular.Value = verticalSlider.Value = 0.75f;
-                dropdown.SetItems([new(30, "Loud"), new(20, "Balanced"), new(10, "Quiet")]);
+                dropdown.SetItems([
+                    new SelectionOption(30, "Loud"), new SelectionOption(20, "Balanced"),
+                    new SelectionOption(10, "Quiet")
+                ]);
                 picker.Color = new RgbColor(75, 166, 95);
                 cachedLabel.Text = "Updated cached native content";
                 dropdown.SelectedId = 20;

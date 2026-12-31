@@ -2,6 +2,8 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
 
+namespace HelloWorld;
+
 internal static class Program
 {
     private static ReadOnlySpan<byte> HelloId => "org.example.CosmicNetHello"u8;
@@ -46,13 +48,17 @@ internal static class Program
     private static unsafe int Create(ReadOnlySpan<byte> id, nint context, out ulong handle)
     {
         fixed (byte* data = id)
+        {
             return Native.Create(data, (nuint)id.Length, &OnEvent, context, out handle);
+        }
     }
 
     private static unsafe int Submit(ulong handle, ReadOnlySpan<byte> label)
     {
         fixed (byte* data = label)
+        {
             return Native.SubmitLabel(handle, data, (nuint)label.Length);
+        }
     }
 
     private static void Run(ReadOnlySpan<byte> id)
@@ -130,6 +136,7 @@ internal static class Program
         {
             Expect(Native.Destroy(next), Native.Ok, "destroy second session");
         }
+
         Console.WriteLine("M0 ABI checks passed");
     }
 
@@ -155,6 +162,7 @@ internal static class Program
                 Expect(Native.Destroy(handle), Native.Ok, "destroy after failed run");
             context.Free();
         }
+
         Console.WriteLine("M0 initialization failure checks passed");
     }
 

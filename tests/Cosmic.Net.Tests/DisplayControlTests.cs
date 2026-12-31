@@ -1,24 +1,27 @@
-using Cosmic.Net;
 using Cosmic.Net.Controls;
 using Cosmic.Net.Protocol;
+
+namespace Cosmic.Net.Tests;
 
 internal static class DisplayControlTests
 {
     internal static void Run()
     {
-        var initialShape = new DrawingCircle(new(10, 10), 5, new(255, 30, 20));
+        var initialShape = new DrawingCircle(new DrawingPoint(10, 10), 5, new DrawingColor(255, 30, 20));
         DrawingShape[] drawing = [initialShape];
         var canvas = new Canvas { Shapes = drawing };
-        drawing[0] = new DrawingCircle(new(10, 10), 10, new(0, 220, 0));
-        Check(canvas.Shapes.Single() == initialShape, "the canvas owns a snapshot of the shape list");
+        drawing[0] = new DrawingCircle(new DrawingPoint(10, 10), 10, new DrawingColor(0, 220, 0));
+        Check(canvas.Shapes.Single() is DrawingCircle circle && circle == initialShape,
+            "the canvas owns a snapshot of the shape list");
         try
         {
-            canvas.Shapes = [new DrawingCircle(new(10, 10), float.NaN, new(255, 0, 0))];
+            canvas.Shapes = [new DrawingCircle(new DrawingPoint(10, 10), float.NaN, new DrawingColor(255, 0, 0))];
             throw new InvalidOperationException("Nonfinite coordinates should fail.");
         }
         catch (ProtocolException)
         {
-            Check(canvas.Shapes.Single() == initialShape, "invalid geometry preserves the drawing");
+            Check(canvas.Shapes.Single() is DrawingCircle afterFailure && afterFailure == initialShape,
+                "invalid geometry preserves the drawing");
         }
 
         var calendar = new Calendar { SelectedDate = new DateOnly(2028, 1, 31) };
@@ -29,7 +32,7 @@ internal static class DisplayControlTests
         };
         window.Attach(new Session(window));
         var acknowledged = TreeSnapshot.Capture(window);
-        int notifications = 0;
+        var notifications = 0;
         calendar.OnSelectedDateChanged = date =>
         {
             Check(calendar.SelectedDate == date, "calendar callback observes the new date");
@@ -37,7 +40,7 @@ internal static class DisplayControlTests
         };
 
         calendar.SelectedDate = new DateOnly(2028, 3, 1);
-        canvas.Shapes = [initialShape];
+        canvas.Shapes = [initialShape with { }];
         var pending = TreeSnapshot.Capture(window);
         Check(notifications == 0 && pending.Diff(acknowledged, window.NodeId).Single() is SetRecord
         {

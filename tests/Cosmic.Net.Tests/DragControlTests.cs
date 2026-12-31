@@ -1,6 +1,7 @@
-using Cosmic.Net;
 using Cosmic.Net.Controls;
 using Cosmic.Net.Protocol;
+
+namespace Cosmic.Net.Tests;
 
 internal static class DragControlTests
 {
@@ -14,15 +15,15 @@ internal static class DragControlTests
         var window = new Window
         {
             Id = "org.example.CosmicNetHello",
-            Content = new StackPanel { Children = { source, target, row } },
+            Content = new StackPanel { Children = { source, target, row } }
         };
         window.Attach(new Session(window));
         try
         {
             var initial = TreeSnapshot.Capture(window);
             var records = initial.Diff(null, window.NodeId);
-            if (!records.OfType<SetRecord>().Any(record => record.Id == source.NodeId
-                && record.Property == PropertyId.DragText && record.Value == new StringValue("Café\nCOSMIC")))
+            if (!records.Select(record => record.Value).OfType<SetRecord>().Any(record => record.Id == source.NodeId
+                    && record is { Property: PropertyId.DragText, Value: "Café\nCOSMIC" }))
                 throw new InvalidOperationException("The source must serialize its drag text.");
 
             var dragPhases = new List<string>();
@@ -41,8 +42,8 @@ internal static class DragControlTests
             if (copied != "Café")
                 throw new InvalidOperationException("A completed drop must report its text.");
 
-            ulong firstId = first.NodeId;
-            ulong secondId = second.NodeId;
+            var firstId = first.NodeId;
+            var secondId = second.NodeId;
             IReadOnlyList<Cosmic.Net.Controls.Abstractions.Control>? proposal = null;
             row.OnReorderRequested = order => proposal = order;
             row.NotifyReorder([secondId, secondId]);
@@ -55,8 +56,10 @@ internal static class DragControlTests
 
             row.Children.Move(1, 0);
             if (initial.HasCurrentChildOrder(row) || second.NodeId != secondId
-                || !TreeSnapshot.Capture(window).Diff(initial, window.NodeId).SequenceEqual([new MoveRecord(secondId, 0)]))
-                throw new InvalidOperationException("Acceptance moves the same child ID and invalidates stale requests.");
+                                                  || !TreeSnapshot.Capture(window).Diff(initial, window.NodeId)
+                                                      .SequenceEqual([new MoveRecord(secondId, 0)]))
+                throw new InvalidOperationException(
+                    "Acceptance moves the same child ID and invalidates stale requests.");
         }
         finally
         {

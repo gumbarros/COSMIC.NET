@@ -2,6 +2,7 @@ using Cosmic.Net;
 using Cosmic.Net.Controls;
 using Cosmic.Net.Controls.Abstractions;
 using Cosmic.Net.Protocol;
+using Cosmic.Net.Tests;
 
 var first = new TextBlock("old");
 var second = new Button("next");
@@ -12,22 +13,25 @@ window.Attach(session);
 
 var initial = TreeSnapshot.Capture(window);
 var initialBatch = initial.Diff(null, window.NodeId);
-Check(initialBatch.OfType<CreateRecord>().Select(record => record.Id).SequenceEqual([1UL, 2UL, 3UL, 4UL]), "initial IDs");
+Check(
+    initialBatch.Select(record => record.Value).OfType<CreateRecord>().Select(record => record.Id)
+        .SequenceEqual([1UL, 2UL, 3UL, 4UL]), "initial IDs");
 Check(initialBatch[^1] is SetRootRecord { Id: 1 }, "initial root");
-Check(initialBatch.OfType<InsertRecord>().Count() == 3, "initial links");
+Check(initialBatch.Select(record => record.Value).OfType<InsertRecord>().Count() == 3, "initial links");
 
 first.Text = "updated";
 panel.Children.Move(1, 0);
 var updated = TreeSnapshot.Capture(window);
 var patch = updated.Diff(initial, window.NodeId);
-Check(patch is [SetRecord { Id: 3, Property: PropertyId.Text }, MoveRecord { Child: 4, Index: 0 }], "text + move delta");
+Check(patch is [SetRecord { Id: 3, Property: PropertyId.Text }, MoveRecord { Child: 4, Index: 0 }],
+    "text + move delta");
 
 panel.Children.Remove(first);
 Check(first is { NodeId: 0, IsAttached: false }, "detach");
 panel.Children.Add(first);
 var replacement = TreeSnapshot.Capture(window).Diff(updated, window.NodeId);
 Check(first.NodeId == 5 && replacement[0] is DeleteSubtreeRecord { Id: 3 }
-    && replacement[1] is CreateRecord { Id: 5 }, "fresh ID after reattach");
+                        && replacement[1] is CreateRecord { Id: 5 }, "fresh ID after reattach");
 
 Throws<InvalidOperationException>(() => panel.Children.Add(panel), "cycles");
 Throws<InvalidOperationException>(() => panel.Children.Add(second), "duplicate parents");
@@ -41,12 +45,13 @@ var editorPanel = new StackPanel { Children = { input, output } };
 window.Content = editorPanel;
 window.Attach(new Session(window));
 var editorInitial = TreeSnapshot.Capture(window);
-Check(editorInitial.Diff(null, window.NodeId).OfType<SetRecord>().Any(
-    item => item.Id == input.NodeId && item.Property == PropertyId.InitialText && item.Value == new StringValue("seed")),
+Check(
+    editorInitial.Diff(null, window.NodeId).Select(record => record.Value).OfType<SetRecord>().Any(item =>
+        item.Id == input.NodeId && item.Property == PropertyId.InitialText && item.Value is "seed"),
     "initial text reaches new widget");
 Throws<InvalidOperationException>(() => input.Text = "overwrite", "attached text belongs to the native editor");
 Throws<ArgumentException>(() => input.Placeholder = "two\nlines", "single-line placeholder");
-int textChanges = 0;
+var textChanges = 0;
 input.OnTextChanged = text =>
 {
     Check(input.Text == text, "event observes the committed text");
@@ -59,12 +64,14 @@ Check(textChanges == 1, "duplicate edit does not notify");
 var edited = TreeSnapshot.Capture(window);
 var edits = edited.Diff(editorInitial, window.NodeId);
 Check(edits is [SetRecord { Property: PropertyId.Text } change]
-      && change.Id == output.NodeId && change.Value == new StringValue("日本"), "callback updates label without echoing the edit");
+      && change.Id == output.NodeId && change.Value is "日本", "callback updates label without echoing the edit");
 var oldInputId = input.NodeId;
 editorPanel.Children.Remove(input);
 editorPanel.Children.Add(input);
-Check(input.NodeId > oldInputId && TreeSnapshot.Capture(window).Diff(edited, window.NodeId).OfType<SetRecord>().Any(
-    item => item.Id == input.NodeId && item.Property == PropertyId.InitialText && item.Value == new StringValue("日本")),
+Check(
+    input.NodeId > oldInputId && TreeSnapshot.Capture(window).Diff(edited, window.NodeId).Select(record => record.Value)
+        .OfType<SetRecord>().Any(item =>
+            item.Id == input.NodeId && item.Property == PropertyId.InitialText && item.Value is "日本"),
     "reattach seeds a new ID with the last committed text");
 window.Detach();
 
@@ -76,15 +83,15 @@ window.Content = scroll;
 window.Attach(new Session(window));
 var pilotInitial = TreeSnapshot.Capture(window);
 var pilotBatch = pilotInitial.Diff(null, window.NodeId);
-Check(pilotBatch.OfType<CreateRecord>().Select(item => item.WidgetKind).SequenceEqual(
-    [WidgetKind.Window, WidgetKind.ScrollView, WidgetKind.StackPanel, WidgetKind.CheckBox, WidgetKind.Toggler]),
+Check(pilotBatch.Select(record => record.Value).OfType<CreateRecord>().Select(item => item.WidgetKind).SequenceEqual(
+        [WidgetKind.Window, WidgetKind.ScrollView, WidgetKind.StackPanel, WidgetKind.CheckBox, WidgetKind.Toggler]),
     "pilot control kinds reach the wire");
-Check(pilotBatch.OfType<SetRecord>().Any(item => item.Id == scroll.NodeId
-    && item.Property == PropertyId.Height && item.Value == new Float32Value(160)), "bounded scroll height");
+Check(pilotBatch.Select(record => record.Value).OfType<SetRecord>().Any(item => item.Id == scroll.NodeId
+    && item.Property == PropertyId.Height && item.Value is 160f), "bounded scroll height");
 Throws<InvalidOperationException>(() => scroll.Content = toggler, "scroll rejects parented children");
 Check(scroll.Content == values, "failed scroll replacement preserves content");
 
-int checkedChanges = 0;
+var checkedChanges = 0;
 checkBox.OnCheckedChanged = checkedValue =>
 {
     Check(checkBox.IsChecked == checkedValue, "checkbox callback sees the new value");
@@ -94,21 +101,25 @@ toggler.IsChecked = true;
 Check(checkedChanges == 0, "programmatic updates are silent");
 var pendingPilot = TreeSnapshot.Capture(window);
 Check(pendingPilot.Diff(pilotInitial, window.NodeId).Single() is SetRecord
-    { Property: PropertyId.IsChecked, Value: BoolValue { Value: true } } write
-    && write.Id == toggler.NodeId, "programmatic toggle generates one update");
-pilotInitial.AcceptValueChange(checkBox.NodeId, PropertyId.IsChecked, new BoolValue(true), pendingPilot);
+      {
+          Property: PropertyId.IsChecked, Value: true
+      } write
+      && write.Id == toggler.NodeId, "programmatic toggle generates one update");
+pilotInitial.AcceptValueChange(checkBox.NodeId, PropertyId.IsChecked, true, pendingPilot);
 ((ICheckable)checkBox).ApplyCheckedChange(true);
 Check(checkedChanges == 1 && TreeSnapshot.Capture(window).Diff(pendingPilot, window.NodeId).Count == 0,
     "native input is reflected in an unrelated pending snapshot without an echo");
 
 checkBox.IsChecked = false;
 var pendingWrite = TreeSnapshot.Capture(window);
-pendingPilot.AcceptValueChange(checkBox.NodeId, PropertyId.IsChecked, new BoolValue(false), null);
+pendingPilot.AcceptValueChange(checkBox.NodeId, PropertyId.IsChecked, false, null);
 ((ICheckable)checkBox).ApplyCheckedChange(false);
-pendingPilot.AcceptValueChange(checkBox.NodeId, PropertyId.IsChecked, new BoolValue(true), null);
+pendingPilot.AcceptValueChange(checkBox.NodeId, PropertyId.IsChecked, true, null);
 ((ICheckable)checkBox).ApplyCheckedChange(true);
 Check(TreeSnapshot.Capture(window).Diff(pendingWrite, window.NodeId).Single() is SetRecord
-    { Property: PropertyId.IsChecked, Value: BoolValue { Value: true } },
+    {
+        Property: PropertyId.IsChecked, Value: true
+    },
     "latest native input is reconciled after an explicit pending write");
 scroll.Content = null;
 Check(!values.IsAttached && TreeSnapshot.Capture(window).Diff(pendingWrite, window.NodeId).Single()
@@ -128,13 +139,17 @@ window.Content = new StackPanel { Children = { progress, icon, image, slider } }
 window.Attach(new Session(window));
 var displayInitial = TreeSnapshot.Capture(window);
 var displayRecords = displayInitial.Diff(null, window.NodeId);
-Check(displayRecords.OfType<CreateRecord>().Select(record => record.WidgetKind).SequenceEqual(
-    [WidgetKind.Window, WidgetKind.StackPanel, WidgetKind.ProgressBar, WidgetKind.Icon, WidgetKind.Image, WidgetKind.Slider]),
+Check(displayRecords.Select(record => record.Value).OfType<CreateRecord>().Select(record => record.WidgetKind)
+        .SequenceEqual(
+        [
+            WidgetKind.Window, WidgetKind.StackPanel, WidgetKind.ProgressBar, WidgetKind.Icon, WidgetKind.Image,
+            WidgetKind.Slider
+        ]),
     "display and slider kinds reach the wire");
-Check(displayRecords.OfType<SetRecord>().Any(record => record.Id == image.NodeId
-    && record.Property == PropertyId.ImageSource && record.Value == new StringValue("Café.png")),
+Check(displayRecords.Select(record => record.Value).OfType<SetRecord>().Any(record => record.Id == image.NodeId
+        && record.Property == PropertyId.ImageSource && record.Value is "Café.png"),
     "image path reaches the wire");
-int sliderChanges = 0;
+var sliderChanges = 0;
 slider.OnValueChanged = value =>
 {
     Check(slider.Value == value, "slider callback sees the new value");
@@ -143,15 +158,15 @@ slider.OnValueChanged = value =>
 slider.Value = 0.25f;
 var sliderWrite = TreeSnapshot.Capture(window);
 Check(sliderChanges == 0, "programmatic slider assignments are silent");
-displayInitial.AcceptValueChange(slider.NodeId, PropertyId.SliderValue, new Float32Value(0.75f), null);
+displayInitial.AcceptValueChange(slider.NodeId, PropertyId.SliderValue, 0.75f, null);
 slider.ApplyValueChange(0.75f);
 Check(TreeSnapshot.Capture(window).Diff(sliderWrite, window.NodeId).Single()
-    is SetRecord { Property: PropertyId.SliderValue, Value: Float32Value { Value: 0.75f } },
+        is SetRecord { Property: PropertyId.SliderValue, Value: 0.75f },
     "native slider input wins after ACK of an older explicit write");
 var latest = TreeSnapshot.Capture(window);
 progress.Value = 0.5f;
 var displayWrite = TreeSnapshot.Capture(window);
-latest.AcceptValueChange(slider.NodeId, PropertyId.SliderValue, new Float32Value(1), displayWrite);
+latest.AcceptValueChange(slider.NodeId, PropertyId.SliderValue, 1f, displayWrite);
 slider.ApplyValueChange(1);
 Check(sliderChanges == 2 && TreeSnapshot.Capture(window).Diff(displayWrite, window.NodeId).Count == 0,
     "a native slider edit is carried into a pending batch for an unrelated property");
@@ -164,11 +179,15 @@ var list = new ListColumn { Children = { section } };
 window.Content = list;
 window.Attach(new Session(window));
 var settingsTree = TreeSnapshot.Capture(window).Diff(null, window.NodeId);
-Check(settingsTree.OfType<CreateRecord>().Select(record => record.WidgetKind).SequenceEqual(
-    [WidgetKind.Window, WidgetKind.ListColumn, WidgetKind.SettingsSection, WidgetKind.IdContainer, WidgetKind.VerticalSlider]),
+Check(settingsTree.Select(record => record.Value).OfType<CreateRecord>().Select(record => record.WidgetKind)
+        .SequenceEqual(
+        [
+            WidgetKind.Window, WidgetKind.ListColumn, WidgetKind.SettingsSection, WidgetKind.IdContainer,
+            WidgetKind.VerticalSlider
+        ]),
     "settings containers own their ordered children and vertical slider");
-Check(settingsTree.OfType<SetRecord>().Any(record => record.Id == verticalSlider.NodeId
-    && record.Property == PropertyId.Height && record.Value == new Float32Value(100)),
+Check(settingsTree.Select(record => record.Value).OfType<SetRecord>().Any(record => record.Id == verticalSlider.NodeId
+        && record.Property == PropertyId.Height && record.Value is 100f),
     "vertical slider height reaches the wire");
 float? verticalInput = null;
 verticalSlider.OnValueChanged = value => verticalInput = verticalSlider.Value == value ? value : null;
@@ -184,8 +203,8 @@ var popover = new Popover(anchor, popupContent) { IsOpen = true };
 window.Content = popover;
 window.Attach(new Session(window));
 var overlayTree = TreeSnapshot.Capture(window).Diff(null, window.NodeId);
-Check(overlayTree.OfType<InsertRecord>().Where(record => record.Parent == popover.NodeId)
-    .Select(record => record.Child).SequenceEqual([anchor.NodeId, popupContent.NodeId]),
+Check(overlayTree.Select(record => record.Value).OfType<InsertRecord>().Where(record => record.Parent == popover.NodeId)
+        .Select(record => record.Child).SequenceEqual([anchor.NodeId, popupContent.NodeId]),
     "popover anchor and popup use ordered slots");
 bool? openEvent = null;
 popover.OnOpenChanged = value => openEvent = value;
@@ -194,8 +213,12 @@ Check(!popover.IsOpen && openEvent == false, "popover native dismissal updates I
 Throws<InvalidOperationException>(() => popover.Popup = anchor, "popover rejects sharing its anchor");
 window.Detach();
 
-int signals = 0;
-var dispatcher = new Dispatcher(() => { signals++; return 0; });
+var signals = 0;
+var dispatcher = new Dispatcher(() =>
+{
+    signals++;
+    return 0;
+});
 var ran = new List<int>();
 Task? completion = null;
 RunWorker(() =>
@@ -206,7 +229,7 @@ RunWorker(() =>
 Check(signals == 1 && ran.Count == 0, "coalesced wake");
 dispatcher.Drain();
 Check(completion!.IsCompletedSuccessfully && ran.SequenceEqual([1, 2]), "FIFO dispatcher");
-for (int i = 0; i < 65; i++)
+for (var i = 0; i < 65; i++)
     dispatcher.Post(() => ran.Add(3));
 dispatcher.Drain();
 Check(signals == 3 && ran.Count == 66, "drain budget and resignal");
@@ -218,11 +241,12 @@ Check(cancelled.IsCanceled, "cancelled on close");
 Throws<InvalidOperationException>(() => dispatcher.Post(() => { }), "post after shutdown");
 
 var failedWake = new Dispatcher(() => -3);
-Throws<InvalidOperationException>(() => failedWake.Post(() => throw new Exception("Rejected action ran")), "wake failure");
+Throws<InvalidOperationException>(() => failedWake.Post(() => throw new Exception("Rejected action ran")),
+    "wake failure");
 failedWake.Drain();
 
 var full = new Dispatcher(() => 0);
-for (int i = 0; i < 1024; i++)
+for (var i = 0; i < 1024; i++)
     full.Post(() => { });
 Throws<InvalidOperationException>(() => full.Post(() => { }), "queue backpressure");
 full.Stop();
@@ -241,7 +265,7 @@ window.Attach(new Session(window));
 var documentInitial = TreeSnapshot.Capture(window);
 editor.Text = "First\nReplacement";
 Check(TreeSnapshot.Capture(window).Diff(documentInitial, window.NodeId).Single() is
-    SetRecord { Property: PropertyId.EditorText, Value: StringValue { Value: "First\nReplacement" } },
+        SetRecord { Property: PropertyId.EditorText, Value: "First\nReplacement" },
     "multiline document can be replaced while attached");
 string? editorEvent = null;
 editor.OnTextChanged = _ => editorEvent = editor.Text;
@@ -256,11 +280,14 @@ var toastAcknowledged = TreeSnapshot.Capture(window);
 var secondToast = toaster.Show("Replacement toast");
 ulong? dismissalEvent = null;
 toaster.OnToastDismissed = id => dismissalEvent = id;
-Check(toastAcknowledged.AcceptToastDismissal(toaster.NodeId, firstToast, null), "native dismissal clears the acknowledged toast");
+Check(toastAcknowledged.AcceptToastDismissal(toaster.NodeId, firstToast, null),
+    "native dismissal clears the acknowledged toast");
 toaster.ApplyDismissed(firstToast);
-Check(toaster.ActiveToastId == secondToast && dismissalEvent is null, "a stale dismissal leaves the replacement active");
+Check(toaster.ActiveToastId == secondToast && dismissalEvent is null,
+    "a stale dismissal leaves the replacement active");
 toaster.ApplyDismissed(secondToast);
-Check(toaster.ActiveToastId is null && dismissalEvent == secondToast, "dismissal updates the model before invoking the callback");
+Check(toaster.ActiveToastId is null && dismissalEvent == secondToast,
+    "dismissal updates the model before invoking the callback");
 window.Detach();
 var picker = new ColorPicker { Color = new RgbColor(20, 40, 60) };
 window.Content = picker;
@@ -276,19 +303,22 @@ colorAcknowledged.AcceptValueChange(picker.NodeId, PropertyId.Color, new RgbColo
 picker.ApplyColorChange(nativeColor);
 Check(colorEvents.SequenceEqual([nativeColor]), "only native color updates invoke callbacks with the current color");
 Check(TreeSnapshot.Capture(window).Diff(colorPending, window.NodeId).Single() is
-    SetRecord { Property: PropertyId.Color, Value: RgbColorValue value } && value.Color == nativeColor,
+        SetRecord { Property: PropertyId.Color, Value: RgbColorValue value } && value.Color == nativeColor,
     "pending color writes reconcile to the last native value");
 window.Detach();
 
 var owned = new StackPanel { Children = { new Button("Owned action") } };
 var lazy = new Lazy { Content = owned };
-Throws<InvalidOperationException>(() => owned.Children.Add(new TextBox()), "composition content limits apply to later descendants");
+Throws<InvalidOperationException>(() => owned.Children.Add(new TextBox()),
+    "composition content limits apply to later descendants");
 var wrapper = new RcElementWrapper { Content = new TextBlock("Owned text") };
 window.Content = new StackPanel { Children = { lazy, wrapper } };
 window.Attach(new Session(window));
 var composition = TreeSnapshot.Capture(window).Diff(null, window.NodeId);
-Check(composition.OfType<CreateRecord>().Any(record => record.WidgetKind == WidgetKind.Lazy) &&
-      composition.OfType<CreateRecord>().Any(record => record.WidgetKind == WidgetKind.RcElementWrapper),
+Check(composition.Select(record => record.Value).OfType<CreateRecord>()
+          .Any(record => record.WidgetKind == WidgetKind.Lazy) &&
+      composition.Select(record => record.Value).OfType<CreateRecord>()
+          .Any(record => record.WidgetKind == WidgetKind.RcElementWrapper),
     "composition wrappers are distinct native nodes");
 window.Detach();
 Console.WriteLine("Managed tree and dispatcher checks passed.");
@@ -301,8 +331,15 @@ static void Check(bool condition, string description)
 
 static void Throws<T>(Action action, string description) where T : Exception
 {
-    try { action(); }
-    catch (T) { return; }
+    try
+    {
+        action();
+    }
+    catch (T)
+    {
+        return;
+    }
+
     throw new InvalidOperationException($"Expected {typeof(T).Name}: {description}");
 }
 
@@ -311,8 +348,14 @@ static void RunWorker(Action action)
     Exception? failure = null;
     var worker = new Thread(() =>
     {
-        try { action(); }
-        catch (Exception error) { failure = error; }
+        try
+        {
+            action();
+        }
+        catch (Exception error)
+        {
+            failure = error;
+        }
     });
     worker.Start();
     worker.Join();
